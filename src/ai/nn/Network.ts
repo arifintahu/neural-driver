@@ -30,7 +30,7 @@ export class Network {
     const y = this.forward(x)
     const dy = new Float32Array(y.length)
     for (let i = 0; i < y.length; i++) dy[i] = y[i] - target[i]
-    let grad = dy
+    let grad: Float32Array = dy
     const gradsW: Float32Array[] = []
     const gradsB: Float32Array[] = []
     for (let i = this.layers.length - 1; i >= 0; i--) {
