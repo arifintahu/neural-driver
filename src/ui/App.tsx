@@ -17,6 +17,7 @@ import { emitNotify } from './Notify'
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const [sim, setSim] = useState<Simulation | null>(null)
   const [speed, setSpeed] = useState(0)
   const [reward, setReward] = useState(0)
@@ -30,15 +31,26 @@ export function App() {
   const metricsRef = useRef<{ speed: number; lap: number; collisions: number }>({ speed: 0, lap: 0, collisions: 0 })
 
   useEffect(() => {
-    if (!canvasRef.current) return
-    const s = new Simulation(canvasRef.current)
+    const canvas = canvasRef.current
+    const container = containerRef.current
+    if (!canvas || !container) return
+    const resizeCanvas = () => {
+      const r = container.getBoundingClientRect()
+      const w = Math.floor(r.width)
+      const h = Math.floor(r.height)
+      if (w > 0 && h > 0) { canvas.width = w; canvas.height = h }
+    }
+    resizeCanvas()
+    const s = new Simulation(canvas)
     s.setScenario(new TimeTrialScenario())
     s.setOnMetricsUpdate((m) => { metricsRef.current = m })
     s.start()
     setSim(s)
+    const ro = new ResizeObserver(() => { resizeCanvas(); s.regenerateTrack({}) })
+    ro.observe(container)
     const onNotify = (e: any) => setSnack({ open: true, msg: e.detail?.message || '' })
     window.addEventListener('notify', onNotify)
-    return () => { s.pause(); window.removeEventListener('notify', onNotify) }
+    return () => { s.pause(); window.removeEventListener('notify', onNotify); ro.disconnect() }
   }, [])
 
   useEffect(() => {
@@ -79,8 +91,8 @@ export function App() {
         </Toolbar>
       </AppBar>
       <Grid container sx={{ flex: 1 }}>
-        <Grid item xs={12} md={7} sx={{ background: '#202020', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <canvas ref={canvasRef} id="simCanvas" width={1024} height={640} tabIndex={0} style={{ background: '#1a1a1a', border: '1px solid #333', width: '100%', height: '100%' }} />
+        <Grid item xs={12} md={7} sx={{ background: '#202020', display: 'flex', alignItems: 'center', justifyContent: 'center' }} ref={containerRef}>
+          <canvas ref={canvasRef} id="simCanvas" tabIndex={0} style={{ background: '#1a1a1a', border: '1px solid #333', width: '100%', height: '100%' }} />
         </Grid>
         <Grid item xs={12} md={5}>
           <Box sx={{ p: 2 }}>

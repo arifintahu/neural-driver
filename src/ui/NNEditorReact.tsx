@@ -25,7 +25,7 @@ export function NNEditorReact() {
             <MenuItem value={'linear'}>linear</MenuItem>
           </Select>
         </FormControl>
-        <Button variant="contained" onClick={() => setSpecs(prev => { const next = [...prev, { type: 'dense', out: size, activation: act }]; localStorage.setItem('nn-specs', JSON.stringify(next)); return next })}>Add Layer</Button>
+        <Button variant="contained" onClick={() => setSpecs(prev => { const spec: LayerSpec = { type: 'dense', out: size, activation: act }; const next = [...prev, spec]; localStorage.setItem('nn-specs', JSON.stringify(next)); return next })}>Add Layer</Button>
       </Stack>
       <script id="nn-specs" type="application/json">{JSON.stringify(specs)}</script>
     </Box>
