@@ -15,6 +15,8 @@ import { ControlsPanelReact } from './ControlsPanelReact'
 import { StatusBarReact } from './StatusBarReact'
 import { emitNotify } from './Notify'
 
+import { TRACK_PRESETS } from '../scenarios/tracks'
+
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -24,6 +26,7 @@ export function App() {
   const [collisions, setCollisions] = useState(0)
   const [lap, setLap] = useState(0)
   const [scenario, setScenario] = useState('timeTrial')
+  const [trackPreset, setTrackPreset] = useState(TRACK_PRESETS[0].name)
   const [speedHistory, setSpeedHistory] = useState<number[]>([])
   const [collisionsHistory, setCollisionsHistory] = useState<number[]>([])
   const [rewardHistory, setRewardHistory] = useState<number[]>([])
@@ -70,6 +73,30 @@ export function App() {
     if (scenario === 'timeTrial') sim.setScenario(new TimeTrialScenario())
     if (scenario === 'obstacles') sim.setScenario(new ObstaclesScenario())
     if (scenario === 'multiCar') sim.setScenario(new MultiCarScenario())
+  }
+
+  const applyTrackPreset = (name: string) => {
+    if (!sim) return
+    const preset = TRACK_PRESETS.find(p => p.name === name)
+    if (preset) {
+      const canvas = canvasRef.current
+      if (canvas) {
+        const t = preset.generate(canvas.width, canvas.height)
+        const w = sim.getWorld()
+        w.track = t
+        // Reset vehicles to new track start
+        for (const v of w.vehicles) {
+          v.x = t.startX
+          v.y = t.startY
+          v.vx = 0; v.vy = 0
+          const h = Math.atan2(t.centerline[1].y - t.centerline[0].y, t.centerline[1].x - t.centerline[0].x)
+          v.heading = h
+          v.lap = 0; v.progressIdx = 0; v.collisions = 0
+        }
+        setTrackPreset(name)
+        emitNotify(`Track changed to ${name}`)
+      }
+    }
   }
 
   const exportCurrentTrack = () => { if (sim) exportTrack(sim.getWorld().track) }
@@ -136,12 +163,20 @@ export function App() {
 
             <Paper sx={{ p: 2 }}>
               <Typography variant="subtitle1" gutterBottom>Track Management</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                <Button variant="outlined" size="small" onClick={() => { exportCurrentTrack(); emitNotify('Track exported') }}>Export</Button>
-                <Button variant="outlined" size="small" component="label">
-                  Import
-                  <input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) { importTrackFile(f); emitNotify('Track imported') } }} />
-                </Button>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="track-label">Select Track</InputLabel>
+                  <Select labelId="track-label" value={trackPreset} label="Select Track" onChange={(e) => applyTrackPreset(e.target.value)}>
+                    {TRACK_PRESETS.map(p => <MenuItem key={p.name} value={p.name}>{p.name}</MenuItem>)}
+                  </Select>
+                </FormControl>
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+                  <Button variant="outlined" size="small" onClick={() => { exportCurrentTrack(); emitNotify('Track exported') }}>Export</Button>
+                  <Button variant="outlined" size="small" component="label">
+                    Import
+                    <input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) { importTrackFile(f); emitNotify('Track imported') } }} />
+                  </Button>
+                </Box>
               </Box>
             </Paper>
 
