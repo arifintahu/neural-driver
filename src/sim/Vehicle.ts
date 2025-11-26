@@ -30,21 +30,21 @@ export class Vehicle {
 
   update(dt: number, world: World) {
     const maxSteer = 0.8
-    const accel = 130 * Math.max(0, this.throttle)
-    const brake = 180 * Math.max(0, this.brake)
+    const accel = 600 * Math.max(0, this.throttle)
+    const brake = 600 * Math.max(0, this.brake)
     const speed = Math.hypot(this.vx, this.vy)
     const dirX = Math.cos(this.heading)
     const dirY = Math.sin(this.heading)
     if (world.manualActive) {
-      const fwd = 130 * Math.max(0, this.throttle)
-      const back = 130 * Math.max(0, this.brake)
+      const fwd = 600 * Math.max(0, this.throttle)
+      const back = 600 * Math.max(0, this.brake)
       const mag = fwd - back
       this.vx = dirX * mag
       this.vy = dirY * mag
     } else {
       this.vx += dirX * (accel - brake) * dt
       this.vy += dirY * (accel - brake) * dt
-      const drag = 0.97
+      const drag = 0.99
       this.vx *= drag
       this.vy *= drag
     }

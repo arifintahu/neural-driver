@@ -19,6 +19,9 @@ export class Simulation {
   private manualEnabled = false
   private autoDriveEnabled = true
   private autoLogLast = 0
+  private targetSpeed = 200
+
+  setTargetSpeed(s: number) { this.targetSpeed = s }
   setSensors(s: any[]) { this.sensors = s.map(x => ({ s: x })) }
 
   constructor(canvas: HTMLCanvasElement) {
@@ -30,7 +33,7 @@ export class Simulation {
     const h = Math.atan2(track.centerline[1].y - track.centerline[0].y, track.centerline[1].x - track.centerline[0].x)
     const vehicle = new Vehicle(track.startX, track.startY, h)
     this.world = new World(track, [vehicle])
-    ;(this.world as any).ctx = this.ctx
+      ; (this.world as any).ctx = this.ctx
     this.world.manualActive = false
     this.sensors = [{ s: new LidarSensor(24) }, { s: new UltrasonicSensor() }, { s: new CameraSensor() }]
   }
@@ -58,7 +61,7 @@ export class Simulation {
     const v = new Vehicle(p.x, p.y, h)
     v.progressIdx = i
     this.world = new World(t, [v])
-    ;(this.world as any).ctx = this.ctx
+      ; (this.world as any).ctx = this.ctx
     this.world.manualActive = false
   }
 
@@ -160,17 +163,28 @@ export class Simulation {
     const a2 = Math.atan2(next.y - target.y, next.x - target.x)
     let curve = a2 - a1; while (curve > Math.PI) curve -= Math.PI * 2; while (curve < -Math.PI) curve += Math.PI * 2
     const curveMag = Math.abs(curve)
-    const base = 200
-    const targetSpeed = Math.max(100, base - curveMag * 100)
-    let throttle = 0.8 + (targetSpeed - speed) * 0.005
-    if (speed < 10) throttle = 1
-    throttle = Math.max(0, Math.min(1, throttle))
+    const base = this.targetSpeed
+    // Allow slowing down more for corners, but respect the base speed
+    const cornerSpeed = Math.max(base * 0.3, base - curveMag * 150)
+    const targetSpeedVal = cornerSpeed
+
+    const error = targetSpeedVal - speed
+    let throttle = 0
+    let brake = 0
+
+    if (error > 0) {
+      throttle = Math.min(1, error * 0.1)
+    } else {
+      // Brake if significantly over speed
+      brake = Math.min(1, -error * 0.1)
+    }
+
     const now = Date.now()
     if (now - this.autoLogLast > 200) {
       // eslint-disable-next-line no-console
-      console.log('auto', { x: Number(v.x.toFixed(2)), y: Number(v.y.toFixed(2)), speed: Number(speed.toFixed(2)), steer: Number(steer.toFixed(2)), throttle: Number(throttle.toFixed(2)) })
+      console.log('auto', { x: Number(v.x.toFixed(2)), y: Number(v.y.toFixed(2)), speed: Number(speed.toFixed(2)), target: Number(targetSpeedVal.toFixed(2)), throttle: Number(throttle.toFixed(2)), brake: Number(brake.toFixed(2)) })
       this.autoLogLast = now
     }
-    v.applyControl({ steer, throttle, brake: 0 })
+    v.applyControl({ steer, throttle, brake })
   }
 }

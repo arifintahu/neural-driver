@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Paper, Typography, Stack, FormControlLabel, Switch } from '@mui/material'
+import { Paper, Typography, Stack, FormControlLabel, Switch, Slider, Box } from '@mui/material'
 import { Simulation } from '../sim/Simulation'
 
 export function ControlsPanelReact({ sim }: { sim: Simulation | null }) {
@@ -8,6 +8,7 @@ export function ControlsPanelReact({ sim }: { sim: Simulation | null }) {
   const [showCamera, setShowCamera] = useState(true)
   const [manual, setManual] = useState(false)
   const [auto, setAuto] = useState(true)
+  const [targetSpeed, setTargetSpeed] = useState(200)
   const keysRef = React.useRef<Record<string, boolean>>({})
   const throttleUntilRef = React.useRef(0)
   const brakeUntilRef = React.useRef(0)
@@ -20,6 +21,11 @@ export function ControlsPanelReact({ sim }: { sim: Simulation | null }) {
     if (!sim) return
     sim.setAutoDriveEnabled(auto)
   }, [sim, auto])
+
+  useEffect(() => {
+    if (!sim) return
+      ; (sim as any).setTargetSpeed?.(targetSpeed)
+  }, [sim, targetSpeed])
 
   useEffect(() => {
     if (!sim || !manual) return
@@ -79,12 +85,25 @@ export function ControlsPanelReact({ sim }: { sim: Simulation | null }) {
   return (
     <Paper sx={{ p: 2 }}>
       <Typography variant="subtitle1" gutterBottom>Controls Configuration</Typography>
-      <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', gap: 1 }}>
-        <FormControlLabel control={<Switch checked={showLidar} onChange={e => setShowLidar(e.target.checked)} />} label="Show LIDAR" />
-        <FormControlLabel control={<Switch checked={showUltra} onChange={e => setShowUltra(e.target.checked)} />} label="Show Ultrasonic" />
-        <FormControlLabel control={<Switch checked={showCamera} onChange={e => setShowCamera(e.target.checked)} />} label="Show Camera" />
-        <FormControlLabel control={<Switch checked={auto} onChange={e => setAuto(e.target.checked)} />} label="Auto Drive" />
-        <FormControlLabel control={<Switch checked={manual} onChange={e => setManual(e.target.checked)} />} label="Manual Drive (Arrows)" />
+      <Stack spacing={2}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+          <FormControlLabel control={<Switch checked={showLidar} onChange={e => setShowLidar(e.target.checked)} />} label="Show LIDAR" />
+          <FormControlLabel control={<Switch checked={showUltra} onChange={e => setShowUltra(e.target.checked)} />} label="Show Ultrasonic" />
+          <FormControlLabel control={<Switch checked={showCamera} onChange={e => setShowCamera(e.target.checked)} />} label="Show Camera" />
+          <FormControlLabel control={<Switch checked={auto} onChange={e => setAuto(e.target.checked)} />} label="Auto Drive" />
+          <FormControlLabel control={<Switch checked={manual} onChange={e => setManual(e.target.checked)} />} label="Manual Drive (Arrows)" />
+        </Box>
+        <Box>
+          <Typography variant="caption" gutterBottom>Target Speed: {targetSpeed}</Typography>
+          <Slider
+            value={targetSpeed}
+            min={50}
+            max={500}
+            step={10}
+            onChange={(_, v) => setTargetSpeed(v as number)}
+            valueLabelDisplay="auto"
+          />
+        </Box>
       </Stack>
     </Paper>
   )
