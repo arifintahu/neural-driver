@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AppBar, Toolbar, Typography, Button, Box, Grid, Paper, Select, MenuItem, FormControl, InputLabel, TextField, Card, CardContent, Snackbar, Alert } from '@mui/material'
+import { AppBar, Toolbar, Typography, Button, Box, Grid, Paper, Select, MenuItem, FormControl, InputLabel, TextField, Card, CardContent, Snackbar, Alert, Accordion, AccordionSummary, AccordionDetails, Stack } from '@mui/material'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts'
 import { Simulation } from '../sim/Simulation'
 import { TimeTrialScenario } from '../scenarios/timeTrial'
@@ -146,88 +147,100 @@ export function App() {
           </Box>
         </Grid>
 
-        <Grid item xs={12} md={4} lg={3} sx={{ height: '100%', overflowY: 'auto', p: 2, bgcolor: 'background.paper' }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="subtitle1" gutterBottom>Scenario Settings</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <FormControl size="small" fullWidth>
-                  <InputLabel id="scenario-label">Select Scenario</InputLabel>
-                  <Select labelId="scenario-label" value={scenario} label="Select Scenario" onChange={(e) => setScenario(e.target.value)}>
-                    <MenuItem value={'timeTrial'}>Time Trial</MenuItem>
-                    <MenuItem value={'obstacles'}>Obstacle Course</MenuItem>
-                    <MenuItem value={'multiCar'}>Multi-car Race</MenuItem>
-                  </Select>
-                </FormControl>
-                <Button variant="contained" fullWidth onClick={() => { applyScenario(); emitNotify('Scenario applied') }}>
-                  Apply Scenario
-                </Button>
-              </Box>
-            </Paper>
-
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="subtitle1" gutterBottom>Track Management</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <FormControl size="small" fullWidth>
-                  <InputLabel id="track-label">Select Track</InputLabel>
-                  <Select labelId="track-label" value={trackPreset} label="Select Track" onChange={(e) => applyTrackPreset(e.target.value)}>
-                    {TRACK_PRESETS.map(p => <MenuItem key={p.name} value={p.name}>{p.name}</MenuItem>)}
-                  </Select>
-                </FormControl>
-                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                  <Button variant="outlined" size="small" onClick={() => { exportCurrentTrack(); emitNotify('Track exported') }}>Export</Button>
-                  <Button variant="outlined" size="small" component="label">
-                    Import
-                    <input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) { importTrackFile(f); emitNotify('Track imported') } }} />
+        <Grid item xs={12} md={4} lg={3} sx={{ height: '100%', overflowY: 'auto', bgcolor: 'background.paper', borderLeft: '1px solid rgba(148, 163, 184, 0.1)' }}>
+          <Box sx={{ p: 0 }}>
+            <Accordion defaultExpanded disableGutters elevation={0} sx={{ '&:before': { display: 'none' }, borderBottom: '1px solid rgba(0,0,0,0.1)' }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'primary.main' }}>SIMULATION</Typography>
+              </AccordionSummary>
+              <AccordionDetails sx={{ p: 2, pt: 0 }}>
+                <Stack spacing={2}>
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="scenario-label">Scenario</InputLabel>
+                    <Select labelId="scenario-label" value={scenario} label="Scenario" onChange={(e) => setScenario(e.target.value)}>
+                      <MenuItem value={'timeTrial'}>Time Trial</MenuItem>
+                      <MenuItem value={'obstacles'}>Obstacle Course</MenuItem>
+                      <MenuItem value={'multiCar'}>Multi-car Race</MenuItem>
+                    </Select>
+                  </FormControl>
+                  <Button variant="contained" size="small" fullWidth onClick={() => { applyScenario(); emitNotify('Scenario applied') }}>
+                    Apply Scenario
                   </Button>
+
+                  <FormControl size="small" fullWidth sx={{ mt: 1 }}>
+                    <InputLabel id="track-label">Track</InputLabel>
+                    <Select labelId="track-label" value={trackPreset} label="Track" onChange={(e) => applyTrackPreset(e.target.value)}>
+                      {TRACK_PRESETS.map(p => <MenuItem key={p.name} value={p.name}>{p.name}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+                    <Button variant="outlined" size="small" onClick={() => { exportCurrentTrack(); emitNotify('Track exported') }}>Export</Button>
+                    <Button variant="outlined" size="small" component="label">
+                      Import
+                      <input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) { importTrackFile(f); emitNotify('Track imported') } }} />
+                    </Button>
+                  </Box>
+                  <PresetsPanelReact />
+                </Stack>
+              </AccordionDetails>
+            </Accordion>
+
+            <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' }, borderBottom: '1px solid rgba(0,0,0,0.1)' }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'secondary.main' }}>VEHICLE</Typography>
+              </AccordionSummary>
+              <AccordionDetails sx={{ p: 2, pt: 0 }}>
+                <Stack spacing={2}>
+                  <ControlsPanelReact sim={sim} />
+                  <SensorsPanelReact sim={sim} />
+                  <ScenarioParamsReact sim={sim} />
+                </Stack>
+              </AccordionDetails>
+            </Accordion>
+
+            <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' }, borderBottom: '1px solid rgba(0,0,0,0.1)' }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'success.main' }}>AI TRAINING</Typography>
+              </AccordionSummary>
+              <AccordionDetails sx={{ p: 2, pt: 0 }}>
+                <Stack spacing={2}>
+                  <NNEditorReact />
+                  <TrainingControlsReact sim={sim} onRewardUpdate={(r) => { setReward(r); setRewardHistory(prev => [...prev.slice(-199), r]) }} />
+                </Stack>
+              </AccordionDetails>
+            </Accordion>
+
+            <Accordion defaultExpanded disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'info.main' }}>ANALYSIS</Typography>
+              </AccordionSummary>
+              <AccordionDetails sx={{ p: 2, pt: 0 }}>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <Box sx={{ height: 100 }}>
+                    <Typography variant="caption" color="text.secondary" gutterBottom>Speed History</Typography>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={speedHistory.map((r, i) => ({ i, r }))}>
+                        <XAxis dataKey="i" hide />
+                        <YAxis domain={['auto', 'auto']} hide />
+                        <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
+                        <Line type="monotone" dataKey="r" stroke="#38bdf8" strokeWidth={2} dot={false} isAnimationActive={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </Box>
+                  <Box sx={{ height: 100 }}>
+                    <Typography variant="caption" color="text.secondary" gutterBottom>Reward History</Typography>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={rewardHistory.map((r, i) => ({ i, r }))}>
+                        <XAxis dataKey="i" hide />
+                        <YAxis domain={['auto', 'auto']} hide />
+                        <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
+                        <Line type="monotone" dataKey="r" stroke="#818cf8" strokeWidth={2} dot={false} isAnimationActive={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </Box>
                 </Box>
-              </Box>
-            </Paper>
-
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="subtitle1" gutterBottom>Neural Network</Typography>
-              <NNEditorReact />
-            </Paper>
-
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="subtitle1" gutterBottom>Training</Typography>
-              <TrainingControlsReact sim={sim} onRewardUpdate={(r) => { setReward(r); setRewardHistory(prev => [...prev.slice(-199), r]) }} />
-            </Paper>
-
-            <SensorsPanelReact sim={sim} />
-            <ScenarioParamsReact sim={sim} />
-            <ControlsPanelReact sim={sim} />
-            <PresetsPanelReact />
-
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="subtitle1" gutterBottom>Performance Metrics</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <Box sx={{ height: 100 }}>
-                  <Typography variant="subtitle2" gutterBottom>Speed History</Typography>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={speedHistory.map((r, i) => ({ i, r }))}>
-                      <XAxis dataKey="i" hide />
-                      <YAxis domain={['auto', 'auto']} hide />
-                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
-                      <Line type="monotone" dataKey="r" stroke="#38bdf8" strokeWidth={2} dot={false} isAnimationActive={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </Box>
-                <Box sx={{ height: 100 }}>
-                  <Typography variant="subtitle2" gutterBottom>Reward History</Typography>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={rewardHistory.map((r, i) => ({ i, r }))}>
-                      <XAxis dataKey="i" hide />
-                      <YAxis domain={['auto', 'auto']} hide />
-                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
-                      <Line type="monotone" dataKey="r" stroke="#818cf8" strokeWidth={2} dot={false} isAnimationActive={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </Box>
-              </Box>
-            </Paper>
-
+              </AccordionDetails>
+            </Accordion>
           </Box>
         </Grid>
       </Grid>
