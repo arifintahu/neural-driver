@@ -31,7 +31,7 @@ export function App() {
   const [collisionsHistory, setCollisionsHistory] = useState<number[]>([])
   const [rewardHistory, setRewardHistory] = useState<number[]>([])
   const [snack, setSnack] = useState<{ open: boolean; msg: string }>({ open: false, msg: '' })
-  const metricsRef = useRef<{ speed: number; lap: number; collisions: number }>({ speed: 0, lap: 0, collisions: 0 })
+  const metricsRef = useRef<{ speed: number; lap: number; collisions: number; reward: number }>({ speed: 0, lap: 0, collisions: 0, reward: 0 })
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -58,10 +58,15 @@ export function App() {
 
   useEffect(() => {
     const id = setInterval(() => {
-      const { speed: spd, lap: lp, collisions: col } = metricsRef.current
+      const { speed: spd, lap: lp, collisions: col, reward: rew } = metricsRef.current
       setSpeed(spd)
       setLap(lp)
       setCollisions(col)
+      // Only update reward from simulation if NOT training (simple heuristic)
+      // Or just let simulation override it for the overlay, while training updates the history?
+      // Let's show simulation reward in overlay for now.
+      setReward(rew)
+
       setSpeedHistory(prev => [...prev.slice(-199), spd])
       setCollisionsHistory(prev => [...prev.slice(-199), col])
     }, 200)
@@ -187,7 +192,7 @@ export function App() {
 
             <Paper sx={{ p: 2 }}>
               <Typography variant="subtitle1" gutterBottom>Training</Typography>
-              <TrainingControlsReact sim={sim} onRewardUpdate={(r) => setRewardHistory(prev => [...prev.slice(-199), r])} />
+              <TrainingControlsReact sim={sim} onRewardUpdate={(r) => { setReward(r); setRewardHistory(prev => [...prev.slice(-199), r]) }} />
             </Paper>
 
             <SensorsPanelReact sim={sim} />

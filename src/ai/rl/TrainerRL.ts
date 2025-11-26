@@ -8,19 +8,40 @@ export class TrainerRL {
     this.env = env
     this.agent = agent
   }
-  runEpisode(getState: () => Float32Array) {
+  private episodeTotal = 0
+  private episodeSteps = 0
+  private maxSteps = 3000
+
+  reset() {
     this.env.reset()
-    let total = 0
-    for (let t = 0; t < 3000; t++) {
+    this.episodeTotal = 0
+    this.episodeSteps = 0
+  }
+
+  step(count: number, getState: () => Float32Array): { done: boolean; reward?: number } {
+    for (let i = 0; i < count; i++) {
+      if (this.episodeSteps >= this.maxSteps) {
+        const r = this.episodeTotal
+        this.reset()
+        return { done: true, reward: r }
+      }
+
       const s = getState()
       const a = this.agent.act(s)
       const { reward, done } = this.env.step(a)
-      total += reward
-      if (done) break
+      this.episodeTotal += reward
+      this.episodeSteps++
+
       const target = a.slice()
-      for (let i = 0; i < target.length; i++) target[i] = Math.max(0, target[i] - reward * 0.01)
+      for (let j = 0; j < target.length; j++) target[j] = Math.max(0, target[j] - reward * 0.01)
       this.agent.net.trainOnce(s, target)
+
+      if (done) {
+        const r = this.episodeTotal
+        this.reset()
+        return { done: true, reward: r }
+      }
     }
-    return total
+    return { done: false }
   }
 }

@@ -14,7 +14,7 @@ export class Simulation {
   private last = 0
   private sensors: Array<{ s: any }>
   private simTimer: any = null
-  private onMetrics?: (m: { speed: number; lap: number; collisions: number }) => void
+  private onMetrics?: (m: { speed: number; lap: number; collisions: number; reward: number }) => void
   private overlay = { lidar: true, ultrasonic: true, camera: true }
   private manualEnabled = false
   private autoDriveEnabled = true
@@ -94,9 +94,9 @@ export class Simulation {
       if (s instanceof CameraSensor && !this.overlay.camera) continue
       s.drawOverlay(ctx, this.world, v)
     }
-    if (this.onMetrics) this.onMetrics({ speed: Math.hypot(v.vx, v.vy), lap: v.lap, collisions: v.collisions })
+    if (this.onMetrics) this.onMetrics({ speed: Math.hypot(v.vx, v.vy), lap: v.lap, collisions: v.collisions, reward: 0 })
   }
-  setOnMetricsUpdate(cb: (m: { speed: number; lap: number; collisions: number }) => void) { this.onMetrics = cb }
+  setOnMetricsUpdate(cb: (m: { speed: number; lap: number; collisions: number; reward: number }) => void) { this.onMetrics = cb }
   regenerateTrack(opts: { trackWidth?: number; points?: number; rxScale?: number; ryScale?: number }) {
     const t = new Track(this.canvas.width, this.canvas.height, opts)
     this.world.track = t
@@ -180,11 +180,17 @@ export class Simulation {
     }
 
     const now = Date.now()
+    // Calculate reward for UI display (simplified version of Environment.ts)
+    const onTrack = isOnTrack(t, v.x, v.y)
+    const reward = onTrack ? speed * 0.01 : -1
+
     if (now - this.autoLogLast > 200) {
       // eslint-disable-next-line no-console
       console.log('auto', { x: Number(v.x.toFixed(2)), y: Number(v.y.toFixed(2)), speed: Number(speed.toFixed(2)), target: Number(targetSpeedVal.toFixed(2)), throttle: Number(throttle.toFixed(2)), brake: Number(brake.toFixed(2)) })
       this.autoLogLast = now
     }
     v.applyControl({ steer, throttle, brake })
+
+    if (this.onMetrics) this.onMetrics({ speed, lap: v.lap, collisions: v.collisions, reward })
   }
 }

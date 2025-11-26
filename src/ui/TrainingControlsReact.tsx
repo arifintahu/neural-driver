@@ -45,37 +45,52 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
     localStorage.setItem('train-cfg', JSON.stringify(o))
   }, [algo, lr, pop, mut])
 
+  const runningRef = React.useRef(false)
+
   const start = () => {
     if (!sim || !net) return
     net.lr = lr
     const env = new Environment(sim.getWorld())
     setRunning(true)
+    runningRef.current = true
+
     if (algo === 'ga') {
       const population = new Population(net, pop)
       const ga = new TrainerGA(env, mut)
+      ga.reset(pop)
       const loop = () => {
-        if (!running) return
-        const res = ga.evolve(population, () => sim.getStateVector())
-        setRewardHistory(prev => [...prev.slice(-199), res.bestScore])
-        if (onRewardUpdate) onRewardUpdate(res.bestScore)
+        if (!runningRef.current) return
+        // Run 10 steps per frame to keep UI responsive but training fast
+        const res = ga.step(population, () => sim.getStateVector(), 10)
+        if (res.done && res.bestScore !== undefined) {
+          setRewardHistory(prev => [...prev.slice(-199), res.bestScore!])
+          if (onRewardUpdate) onRewardUpdate(res.bestScore!)
+        }
         requestAnimationFrame(loop)
       }
       loop()
     } else {
       const agent = new Agent(net)
       const trainer = new TrainerRL(env, agent)
+      trainer.reset()
       const loop = () => {
-        if (!running) return
-        const r = trainer.runEpisode(() => sim.getStateVector())
-        setRewardHistory(prev => [...prev.slice(-199), r])
-        if (onRewardUpdate) onRewardUpdate(r)
+        if (!runningRef.current) return
+        // Run 10 steps per frame
+        const res = trainer.step(10, () => sim.getStateVector())
+        if (res.done && res.reward !== undefined) {
+          setRewardHistory(prev => [...prev.slice(-199), res.reward!])
+          if (onRewardUpdate) onRewardUpdate(res.reward!)
+        }
         requestAnimationFrame(loop)
       }
       loop()
     }
   }
 
-  const stop = () => setRunning(false)
+  const stop = () => {
+    setRunning(false)
+    runningRef.current = false
+  }
 
   return (
     <Box>

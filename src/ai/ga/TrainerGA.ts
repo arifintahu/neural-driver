@@ -8,33 +8,59 @@ export class TrainerGA {
     this.env = env
     this.mutationRate = mutationRate
   }
-  evaluate(net: any, getState: () => Float32Array) {
+  private currentAgent = 0
+  private currentStep = 0
+  private currentTotal = 0
+  private fitnesses: number[] = []
+  private maxSteps = 2000
+
+  reset(popSize: number) {
+    this.currentAgent = 0
+    this.currentStep = 0
+    this.currentTotal = 0
+    this.fitnesses = new Array(popSize).fill(0)
     this.env.reset()
-    let total = 0
-    for (let t = 0; t < 2000; t++) {
+  }
+
+  step(pop: Population, getState: () => Float32Array, stepsPerFrame: number): { done: boolean; bestScore?: number } {
+    for (let k = 0; k < stepsPerFrame; k++) {
+      if (this.currentAgent >= pop.nets.length) {
+        // Evolution phase
+        const idx = this.fitnesses.map((f, i) => ({ f, i })).sort((a, b) => b.f - a.f).map(x => x.i)
+        const survivors = idx.slice(0, Math.max(2, Math.floor(pop.nets.length / 4)))
+        const next: any[] = survivors.map(i => pop.nets[i])
+        while (next.length < pop.nets.length) {
+          const a = next[Math.floor(Math.random() * survivors.length)]
+          const b = next[Math.floor(Math.random() * survivors.length)]
+          const child = this.crossover(a, b)
+          this.mutate(child)
+          next.push(child)
+        }
+        pop.nets = next as any
+        const bestScore = this.fitnesses[idx[0]]
+        this.reset(pop.nets.length)
+        return { done: true, bestScore }
+      }
+
+      // Evaluation phase
+      const net = pop.nets[this.currentAgent]
       const s = getState()
       const a = net.forward(s)
       const { reward, done } = this.env.step(a)
-      total += reward
-      if (done) break
+      this.currentTotal += reward
+      this.currentStep++
+
+      if (done || this.currentStep >= this.maxSteps) {
+        this.fitnesses[this.currentAgent] = this.currentTotal
+        this.currentAgent++
+        this.currentStep = 0
+        this.currentTotal = 0
+        this.env.reset()
+      }
     }
-    return total
+    return { done: false }
   }
-  evolve(pop: Population, getState: () => Float32Array) {
-    const fitness = pop.nets.map(n => this.evaluate(n, getState))
-    const idx = fitness.map((f, i) => ({ f, i })).sort((a, b) => b.f - a.f).map(x => x.i)
-    const survivors = idx.slice(0, Math.max(2, Math.floor(pop.nets.length / 4)))
-    const next: any[] = survivors.map(i => pop.nets[i])
-    while (next.length < pop.nets.length) {
-      const a = next[Math.floor(Math.random() * survivors.length)]
-      const b = next[Math.floor(Math.random() * survivors.length)]
-      const child = this.crossover(a, b)
-      this.mutate(child)
-      next.push(child)
-    }
-    pop.nets = next as any
-    return { best: pop.nets[0], bestScore: fitness[idx[0]] }
-  }
+
   crossover(a: any, b: any) {
     const json = a.serialize()
     const child = (b.constructor as any).deserialize(json)
