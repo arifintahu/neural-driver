@@ -26,7 +26,7 @@ export function ControlsPanelReact({ sim }: { sim: Simulation | null }) {
     sim.setManualEnabled(true)
     sim.setAutoDriveEnabled(false)
     const canvas = document.getElementById('simCanvas') as HTMLCanvasElement | null
-    if (canvas) { try { (document.activeElement as HTMLElement | null)?.blur() } catch {} canvas.focus() }
+    if (canvas) { try { (document.activeElement as HTMLElement | null)?.blur() } catch { } canvas.focus() }
     const setKey = (e: KeyboardEvent, val: boolean) => {
       const k = e.code || e.key
       if (k === 'ArrowLeft' || k === 'Left' || k === 'KeyA' || k === 'a' || k === 'A') keysRef.current['ArrowLeft'] = val
@@ -77,9 +77,9 @@ export function ControlsPanelReact({ sim }: { sim: Simulation | null }) {
   }, [sim, manual])
 
   return (
-    <Paper sx={{ p: 2, mb: 2 }}>
-      <Typography variant="subtitle1">Controls</Typography>
-      <Stack direction="row" spacing={2} sx={{ mt: 1, flexWrap: 'wrap' }}>
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="subtitle1" gutterBottom>Controls Configuration</Typography>
+      <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', gap: 1 }}>
         <FormControlLabel control={<Switch checked={showLidar} onChange={e => setShowLidar(e.target.checked)} />} label="Show LIDAR" />
         <FormControlLabel control={<Switch checked={showUltra} onChange={e => setShowUltra(e.target.checked)} />} label="Show Ultrasonic" />
         <FormControlLabel control={<Switch checked={showCamera} onChange={e => setShowCamera(e.target.checked)} />} label="Show Camera" />

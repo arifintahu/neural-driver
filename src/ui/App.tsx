@@ -81,113 +81,120 @@ export function App() {
   }
 
   return (
-    <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <AppBar position="static">
-        <Toolbar>
-          <Typography variant="h6" sx={{ flexGrow: 1 }}>2D Self-Driving Car Simulation</Typography>
-          <Button color="inherit" onClick={() => sim?.start()}>Start</Button>
-          <Button color="inherit" onClick={() => sim?.pause()}>Pause</Button>
-          <Button color="inherit" onClick={() => sim?.reset()}>Reset</Button>
+    <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default', overflow: 'hidden' }}>
+      <AppBar position="static" color="transparent" elevation={0}>
+        <Toolbar sx={{ gap: 2 }}>
+          <Typography variant="h6" sx={{ flexGrow: 1, background: 'linear-gradient(45deg, #38bdf8 30%, #818cf8 90%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+            2D Self-Driving Car Simulation
+          </Typography>
+          <Button variant="outlined" color="primary" onClick={() => sim?.start()}>Start</Button>
+          <Button variant="outlined" color="warning" onClick={() => sim?.pause()}>Pause</Button>
+          <Button variant="outlined" color="error" onClick={() => sim?.reset()}>Reset</Button>
         </Toolbar>
       </AppBar>
-      <Grid container sx={{ flex: 1 }}>
-        <Grid item xs={12} md={7} sx={{ background: '#202020', display: 'flex', alignItems: 'center', justifyContent: 'center' }} ref={containerRef}>
-          <canvas ref={canvasRef} id="simCanvas" tabIndex={0} style={{ background: '#1a1a1a', border: '1px solid #333', width: '100%', height: '100%' }} />
+
+      <Grid container sx={{ flex: 1, overflow: 'hidden' }}>
+        <Grid item xs={12} md={8} lg={9} sx={{ position: 'relative', bgcolor: '#020617', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRight: '1px solid rgba(148, 163, 184, 0.1)' }} ref={containerRef}>
+          <canvas ref={canvasRef} id="simCanvas" tabIndex={0} style={{ outline: 'none', width: '100%', height: '100%' }} />
+
+          {/* Overlay Stats */}
+          <Box sx={{ position: 'absolute', top: 16, left: 16, display: 'flex', gap: 2, pointerEvents: 'none' }}>
+            <Paper sx={{ p: 1.5, minWidth: 100, bgcolor: 'rgba(15, 23, 42, 0.8)', backdropFilter: 'blur(8px)' }}>
+              <Typography variant="subtitle2" color="text.secondary">Speed</Typography>
+              <Typography variant="h6" color="primary">{speed.toFixed(1)} <Typography component="span" variant="caption" color="text.secondary">km/h</Typography></Typography>
+            </Paper>
+            <Paper sx={{ p: 1.5, minWidth: 100, bgcolor: 'rgba(15, 23, 42, 0.8)', backdropFilter: 'blur(8px)' }}>
+              <Typography variant="subtitle2" color="text.secondary">Lap</Typography>
+              <Typography variant="h6" color="secondary">{lap}</Typography>
+            </Paper>
+            <Paper sx={{ p: 1.5, minWidth: 100, bgcolor: 'rgba(15, 23, 42, 0.8)', backdropFilter: 'blur(8px)' }}>
+              <Typography variant="subtitle2" color="text.secondary">Reward</Typography>
+              <Typography variant="h6" color="success.main">{reward.toFixed(1)}</Typography>
+            </Paper>
+          </Box>
         </Grid>
-        <Grid item xs={12} md={5}>
-          <Box sx={{ p: 2 }}>
-            <Paper sx={{ p: 2, mb: 2 }}>
-              <Typography variant="subtitle1">Scenario</Typography>
-              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
-                <FormControl size="small" sx={{ minWidth: 180 }}>
-                  <InputLabel id="scenario-label">Scenario</InputLabel>
-                  <Select labelId="scenario-label" value={scenario} label="Scenario" onChange={(e) => setScenario(e.target.value)}>
+
+        <Grid item xs={12} md={4} lg={3} sx={{ height: '100%', overflowY: 'auto', p: 2, bgcolor: 'background.paper' }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+
+            <Paper sx={{ p: 2 }}>
+              <Typography variant="subtitle1" gutterBottom>Scenario Settings</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="scenario-label">Select Scenario</InputLabel>
+                  <Select labelId="scenario-label" value={scenario} label="Select Scenario" onChange={(e) => setScenario(e.target.value)}>
                     <MenuItem value={'timeTrial'}>Time Trial</MenuItem>
                     <MenuItem value={'obstacles'}>Obstacle Course</MenuItem>
-                    <MenuItem value={'multiCar'}>Multi-car</MenuItem>
+                    <MenuItem value={'multiCar'}>Multi-car Race</MenuItem>
                   </Select>
                 </FormControl>
-                <Button variant="contained" onClick={() => { applyScenario(); emitNotify('Scenario applied') }}>Apply</Button>
+                <Button variant="contained" fullWidth onClick={() => { applyScenario(); emitNotify('Scenario applied') }}>
+                  Apply Scenario
+                </Button>
               </Box>
             </Paper>
-            <Paper sx={{ p: 2, mb: 2 }}>
-              <Typography variant="subtitle1">Tracks</Typography>
-              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
-                <Button variant="outlined" onClick={() => { exportCurrentTrack(); emitNotify('Track exported') }}>Export Track</Button>
-                <Button variant="outlined" component="label">Import Track<input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) { importTrackFile(f); emitNotify('Track imported') } }} /></Button>
+
+            <Paper sx={{ p: 2 }}>
+              <Typography variant="subtitle1" gutterBottom>Track Management</Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+                <Button variant="outlined" size="small" onClick={() => { exportCurrentTrack(); emitNotify('Track exported') }}>Export</Button>
+                <Button variant="outlined" size="small" component="label">
+                  Import
+                  <input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) { importTrackFile(f); emitNotify('Track imported') } }} />
+                </Button>
               </Box>
             </Paper>
-            <Paper sx={{ p: 2, mb: 2 }}>
-              <Typography variant="subtitle1">Neural Network</Typography>
+
+            <Paper sx={{ p: 2 }}>
+              <Typography variant="subtitle1" gutterBottom>Neural Network</Typography>
               <NNEditorReact />
             </Paper>
-            <Paper sx={{ p: 2, mb: 2 }}>
-              <Typography variant="subtitle1">Training</Typography>
+
+            <Paper sx={{ p: 2 }}>
+              <Typography variant="subtitle1" gutterBottom>Training</Typography>
               <TrainingControlsReact sim={sim} onRewardUpdate={(r) => setRewardHistory(prev => [...prev.slice(-199), r])} />
             </Paper>
+
             <SensorsPanelReact sim={sim} />
             <ScenarioParamsReact sim={sim} />
             <ControlsPanelReact sim={sim} />
             <PresetsPanelReact />
-            <Grid container spacing={1}>
-              <Grid item xs={6}><Card><CardContent><div>Speed: {speed.toFixed(2)}</div></CardContent></Card></Grid>
-              <Grid item xs={6}><Card><CardContent><div>Lap: {lap}</div></CardContent></Card></Grid>
-              <Grid item xs={6}><Card><CardContent><div>Reward: {reward.toFixed(2)}</div></CardContent></Card></Grid>
-              <Grid item xs={6}><Card><CardContent><div>Collisions: {collisions}</div></CardContent></Card></Grid>
-            </Grid>
-            <Grid container spacing={1} sx={{ mt: 1 }}>
-              <Grid item xs={12} md={4}>
-                <Paper sx={{ p: 1 }}>
-                  <Typography variant="subtitle2">Speed History</Typography>
-                  <Box sx={{ height: 160 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={speedHistory.map((r, i) => ({ i, r }))}>
-                        <XAxis dataKey="i" hide />
-                        <YAxis domain={['auto', 'auto']} />
-                        <Tooltip />
-                        <Line type="monotone" dataKey="r" stroke="#2dd4bf" dot={false} isAnimationActive={false} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </Box>
-                </Paper>
-              </Grid>
-              <Grid item xs={12} md={4}>
-                <Paper sx={{ p: 1 }}>
-                  <Typography variant="subtitle2">Reward</Typography>
-                  <Box sx={{ height: 160 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={rewardHistory.map((r, i) => ({ i, r }))}>
-                        <XAxis dataKey="i" hide />
-                        <YAxis domain={['auto', 'auto']} />
-                        <Tooltip />
-                        <Line type="monotone" dataKey="r" stroke="#1976d2" dot={false} isAnimationActive={false} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </Box>
-                </Paper>
-              </Grid>
-              <Grid item xs={12} md={4}>
-                <Paper sx={{ p: 1 }}>
-                  <Typography variant="subtitle2">Collisions</Typography>
-                  <Box sx={{ height: 160 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={collisionsHistory.map((r, i) => ({ i, r }))}>
-                        <XAxis dataKey="i" hide />
-                        <YAxis domain={['auto', 'auto']} />
-                        <Tooltip />
-                        <Line type="monotone" dataKey="r" stroke="#ef4444" dot={false} isAnimationActive={false} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </Box>
-                </Paper>
-              </Grid>
-            </Grid>
+
+            <Paper sx={{ p: 2 }}>
+              <Typography variant="subtitle1" gutterBottom>Performance Metrics</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Box sx={{ height: 100 }}>
+                  <Typography variant="subtitle2" gutterBottom>Speed History</Typography>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={speedHistory.map((r, i) => ({ i, r }))}>
+                      <XAxis dataKey="i" hide />
+                      <YAxis domain={['auto', 'auto']} hide />
+                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
+                      <Line type="monotone" dataKey="r" stroke="#38bdf8" strokeWidth={2} dot={false} isAnimationActive={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </Box>
+                <Box sx={{ height: 100 }}>
+                  <Typography variant="subtitle2" gutterBottom>Reward History</Typography>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={rewardHistory.map((r, i) => ({ i, r }))}>
+                      <XAxis dataKey="i" hide />
+                      <YAxis domain={['auto', 'auto']} hide />
+                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
+                      <Line type="monotone" dataKey="r" stroke="#818cf8" strokeWidth={2} dot={false} isAnimationActive={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </Box>
+              </Box>
+            </Paper>
+
           </Box>
         </Grid>
       </Grid>
+
       <StatusBarReact />
       <Snackbar open={snack.open} autoHideDuration={2000} onClose={() => setSnack({ open: false, msg: '' })}>
-        <Alert severity="success" sx={{ width: '100%' }}>{snack.msg}</Alert>
+        <Alert severity="success" variant="filled" sx={{ width: '100%', borderRadius: 2 }}>{snack.msg}</Alert>
       </Snackbar>
     </Box>
   )

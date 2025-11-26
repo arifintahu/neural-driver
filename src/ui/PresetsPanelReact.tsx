@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Paper, Typography, Stack, TextField, Button, MenuItem, Select, FormControl, InputLabel } from '@mui/material'
+import { Paper, Typography, Stack, TextField, Button, MenuItem, Select, FormControl, InputLabel, Box } from '@mui/material'
 import { savePreset, listPresets, loadPreset, exportPreset, importPreset, applyPreset } from '../io/presetsIO'
 
 export function PresetsPanelReact() {
@@ -13,21 +13,32 @@ export function PresetsPanelReact() {
   const onExport = () => { if (selected) exportPreset(selected) }
   const onImport = async (f: File) => { await importPreset(f); setPresets(listPresets()) }
   return (
-    <Paper sx={{ p: 2, mb: 2 }}>
-      <Typography variant="subtitle1">Presets</Typography>
-      <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
-        <TextField size="small" label="Name" value={name} onChange={e => setName(e.target.value)} />
-        <Button variant="contained" onClick={onSave}>Save Current</Button>
-        <FormControl size="small" sx={{ minWidth: 160 }}>
-          <InputLabel id="preset-label">Select</InputLabel>
-          <Select labelId="preset-label" value={selected} label="Select" onChange={e => setSelected(e.target.value)}>
-            {presets.map(p => <MenuItem key={p} value={p}>{p}</MenuItem>)}
-          </Select>
-        </FormControl>
-        <Button variant="outlined" onClick={onLoad}>Load</Button>
-        <Button variant="outlined" onClick={dispatchApply}>Apply Preset</Button>
-        <Button variant="outlined" onClick={onExport}>Export</Button>
-        <Button variant="outlined" component="label">Import<input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f) }} /></Button>
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="subtitle1" gutterBottom>Presets</Typography>
+      <Stack spacing={2}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 1 }}>
+          <TextField size="small" label="Preset Name" value={name} onChange={e => setName(e.target.value)} fullWidth />
+          <Button variant="contained" onClick={onSave}>Save</Button>
+        </Box>
+
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 1 }}>
+          <FormControl size="small" fullWidth>
+            <InputLabel id="preset-label">Select Preset</InputLabel>
+            <Select labelId="preset-label" value={selected} label="Select Preset" onChange={e => setSelected(e.target.value)}>
+              {presets.map(p => <MenuItem key={p} value={p}>{p}</MenuItem>)}
+            </Select>
+          </FormControl>
+          <Button variant="outlined" onClick={onLoad}>Load</Button>
+        </Box>
+
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1 }}>
+          <Button variant="outlined" onClick={dispatchApply}>Apply</Button>
+          <Button variant="outlined" onClick={onExport}>Export</Button>
+          <Button variant="outlined" component="label">
+            Import
+            <input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f) }} />
+          </Button>
+        </Box>
       </Stack>
     </Paper>
   )

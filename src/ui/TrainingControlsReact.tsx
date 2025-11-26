@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Box, Button, FormControl, InputLabel, Select, MenuItem, TextField, Stack } from '@mui/material'
+import { Box, Button, FormControl, InputLabel, Select, MenuItem, TextField, Stack, Typography } from '@mui/material'
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts'
 import { Simulation } from '../sim/Simulation'
 import { Environment } from '../ai/rl/Environment'
@@ -22,7 +22,7 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
   useEffect(() => {
     const el = document.getElementById('nn-specs')
     if (!el) return
-    const observer = new MutationObserver(() => { try { const specs = JSON.parse(el.textContent || '[]'); if (sim) { const inputSize = sim.getStateVector().length; setNet(new Network(inputSize, specs)) } } catch {} })
+    const observer = new MutationObserver(() => { try { const specs = JSON.parse(el.textContent || '[]'); if (sim) { const inputSize = sim.getStateVector().length; setNet(new Network(inputSize, specs)) } } catch { } })
     observer.observe(el, { childList: true })
     return () => observer.disconnect()
   }, [sim])
@@ -37,7 +37,7 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
         setPop(o.pop ?? 20)
         setMut(o.mut ?? 0.1)
       }
-    } catch {}
+    } catch { }
   }, [])
 
   useEffect(() => {
@@ -79,32 +79,42 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
 
   return (
     <Box>
-      <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
-        <FormControl size="small" sx={{ minWidth: 160 }}>
-          <InputLabel id="algo-label">Algorithm</InputLabel>
-          <Select labelId="algo-label" value={algo} label="Algorithm" onChange={e => setAlgo(e.target.value as any)}>
-            <MenuItem value={'backprop'}>Backprop</MenuItem>
-            <MenuItem value={'ga'}>Genetic</MenuItem>
-          </Select>
-        </FormControl>
-        <TextField size="small" type="number" label="Learning Rate" inputProps={{ step: 0.0001 }} value={lr} onChange={e => setLr(parseFloat(e.target.value) || 0)} />
-        <TextField size="small" type="number" label="Population" value={pop} onChange={e => setPop(parseInt(e.target.value, 10) || 0)} />
-        <TextField size="small" type="number" label="Mutation" value={mut} onChange={e => setMut(parseFloat(e.target.value) || 0)} />
-        <Button variant="contained" onClick={start}>Train</Button>
-        <Button variant="outlined" onClick={stop}>Stop</Button>
-        <Button variant="outlined" onClick={() => { if (net) downloadModel(net) }}>Export Model</Button>
-        <Button variant="outlined" component="label">Import Model<input hidden type="file" accept="application/json" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const n = await uploadModel(f); setNet(n) }} /></Button>
+      <Stack spacing={2}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+          <FormControl size="small" fullWidth>
+            <InputLabel id="algo-label">Algorithm</InputLabel>
+            <Select labelId="algo-label" value={algo} label="Algorithm" onChange={e => setAlgo(e.target.value as any)}>
+              <MenuItem value={'backprop'}>Backprop</MenuItem>
+              <MenuItem value={'ga'}>Genetic</MenuItem>
+            </Select>
+          </FormControl>
+          <TextField size="small" type="number" label="Learning Rate" inputProps={{ step: 0.0001 }} value={lr} onChange={e => setLr(parseFloat(e.target.value) || 0)} />
+          <TextField size="small" type="number" label="Population" value={pop} onChange={e => setPop(parseInt(e.target.value, 10) || 0)} />
+          <TextField size="small" type="number" label="Mutation" value={mut} onChange={e => setMut(parseFloat(e.target.value) || 0)} />
+        </Box>
+
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+          <Button variant="contained" onClick={start} disabled={running}>Train</Button>
+          <Button variant="outlined" color="error" onClick={stop} disabled={!running}>Stop</Button>
+          <Button variant="outlined" onClick={() => { if (net) downloadModel(net) }}>Export Model</Button>
+          <Button variant="outlined" component="label">
+            Import Model
+            <input hidden type="file" accept="application/json" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const n = await uploadModel(f); setNet(n) }} />
+          </Button>
+        </Box>
+
+        <Box sx={{ height: 160, mt: 2 }}>
+          <Typography variant="subtitle2" gutterBottom>Training Progress</Typography>
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={rewardHistory.map((r, i) => ({ i, r }))}>
+              <XAxis dataKey="i" hide />
+              <YAxis domain={['auto', 'auto']} hide />
+              <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
+              <Line type="monotone" dataKey="r" stroke="#38bdf8" strokeWidth={2} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </Box>
       </Stack>
-      <Box sx={{ height: 160 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rewardHistory.map((r, i) => ({ i, r }))}>
-            <XAxis dataKey="i" hide />
-            <YAxis domain={['auto', 'auto']} />
-            <Tooltip />
-            <Line type="monotone" dataKey="r" stroke="#1976d2" dot={false} isAnimationActive={false} />
-          </LineChart>
-        </ResponsiveContainer>
-      </Box>
     </Box>
   )
 }

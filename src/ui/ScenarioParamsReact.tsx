@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Paper, Typography, Stack, TextField, Button } from '@mui/material'
+import { Paper, Typography, Stack, TextField, Button, Box } from '@mui/material'
 import { Simulation } from '../sim/Simulation'
 
 export function ScenarioParamsReact({ sim }: { sim: Simulation | null }) {
@@ -26,22 +26,24 @@ export function ScenarioParamsReact({ sim }: { sim: Simulation | null }) {
         setRyScale(cfg.ryScale ?? ryScale)
         setObstacleDensity(cfg.obstacleDensity ?? obstacleDensity)
         apply()
-      } catch {}
+      } catch { }
     }
     window.addEventListener('apply-scenario', handler)
     return () => window.removeEventListener('apply-scenario', handler)
   }, [sim, trackWidth, points, rxScale, ryScale, obstacleDensity])
 
   return (
-    <Paper sx={{ p: 2, mb: 2 }}>
-      <Typography variant="subtitle1">Scenario Parameters</Typography>
-      <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
-        <TextField size="small" label="Track Width" type="number" value={trackWidth} onChange={e => setTrackWidth(parseInt(e.target.value, 10)||0)} />
-        <TextField size="small" label="Points" type="number" value={points} onChange={e => setPoints(parseInt(e.target.value, 10)||0)} />
-        <TextField size="small" label="rxScale" type="number" inputProps={{ step: 0.01 }} value={rxScale} onChange={e => setRxScale(parseFloat(e.target.value)||0)} />
-        <TextField size="small" label="ryScale" type="number" inputProps={{ step: 0.01 }} value={ryScale} onChange={e => setRyScale(parseFloat(e.target.value)||0)} />
-        <TextField size="small" label="Obstacle Density" type="number" inputProps={{ step: 0.01 }} value={obstacleDensity} onChange={e => setObstacleDensity(parseFloat(e.target.value)||0)} />
-        <Button variant="contained" onClick={apply}>Apply</Button>
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="subtitle1" gutterBottom>Scenario Parameters</Typography>
+      <Stack spacing={2}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+          <TextField size="small" label="Track Width" type="number" value={trackWidth} onChange={e => setTrackWidth(parseInt(e.target.value, 10) || 0)} />
+          <TextField size="small" label="Points" type="number" value={points} onChange={e => setPoints(parseInt(e.target.value, 10) || 0)} />
+          <TextField size="small" label="rxScale" type="number" inputProps={{ step: 0.01 }} value={rxScale} onChange={e => setRxScale(parseFloat(e.target.value) || 0)} />
+          <TextField size="small" label="ryScale" type="number" inputProps={{ step: 0.01 }} value={ryScale} onChange={e => setRyScale(parseFloat(e.target.value) || 0)} />
+          <TextField size="small" label="Obstacle Density" type="number" inputProps={{ step: 0.01 }} value={obstacleDensity} onChange={e => setObstacleDensity(parseFloat(e.target.value) || 0)} />
+        </Box>
+        <Button variant="contained" fullWidth onClick={apply}>Apply Parameters</Button>
       </Stack>
     </Paper>
   )

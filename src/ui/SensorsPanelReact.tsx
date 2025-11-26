@@ -17,8 +17,8 @@ export function SensorsPanelReact({ sim }: { sim: Simulation | null }) {
 
   const apply = () => {
     if (!sim) return
-    const sensors = [ new LidarSensor(beams, fov, range), new UltrasonicSensor(ultraRange, ultraWidth), new CameraSensor(camW, camH, Math.PI / 3, camDS) ]
-    ;(sim as any).setSensors?.(sensors)
+    const sensors = [new LidarSensor(beams, fov, range), new UltrasonicSensor(ultraRange, ultraWidth), new CameraSensor(camW, camH, Math.PI / 3, camDS)]
+      ; (sim as any).setSensors?.(sensors)
     localStorage.setItem('sensors-cfg', JSON.stringify({ beams, fov, range, ultraRange, ultraWidth, camW, camH, camDS }))
   }
 
@@ -35,25 +35,27 @@ export function SensorsPanelReact({ sim }: { sim: Simulation | null }) {
         setCamH(cfg.camH ?? camH)
         setCamDS(cfg.camDS ?? camDS)
         apply()
-      } catch {}
+      } catch { }
     }
     window.addEventListener('apply-sensors', handler)
     return () => window.removeEventListener('apply-sensors', handler)
   }, [sim, beams, fov, range, ultraRange, ultraWidth, camW, camH, camDS])
 
   return (
-    <Paper sx={{ p: 2, mb: 2 }}>
-      <Typography variant="subtitle1">Sensors</Typography>
-      <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
-        <TextField size="small" label="Lidar Beams" type="number" value={beams} onChange={e => { const v = parseInt(e.target.value, 10)||0; setBeams(v) }} />
-        <TextField size="small" label="Lidar FOV" type="number" inputProps={{ step: 0.1 }} value={fov} onChange={e => { const v = parseFloat(e.target.value)||0; setFov(v) }} />
-        <TextField size="small" label="Lidar Range" type="number" value={range} onChange={e => { const v = parseInt(e.target.value, 10)||0; setRange(v) }} />
-        <TextField size="small" label="Ultra Range" type="number" value={ultraRange} onChange={e => { const v = parseInt(e.target.value, 10)||0; setUltraRange(v) }} />
-        <TextField size="small" label="Ultra Width" type="number" inputProps={{ step: 0.1 }} value={ultraWidth} onChange={e => { const v = parseFloat(e.target.value)||0; setUltraWidth(v) }} />
-        <TextField size="small" label="Cam W" type="number" value={camW} onChange={e => { const v = parseInt(e.target.value, 10)||0; setCamW(v) }} />
-        <TextField size="small" label="Cam H" type="number" value={camH} onChange={e => { const v = parseInt(e.target.value, 10)||0; setCamH(v) }} />
-        <TextField size="small" label="Cam Downsample" type="number" value={camDS} onChange={e => { const v = parseInt(e.target.value, 10)||0; setCamDS(v) }} />
-        <Button variant="contained" onClick={apply}>Apply</Button>
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="subtitle1" gutterBottom>Sensors Configuration</Typography>
+      <Stack spacing={2}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+          <TextField size="small" label="Lidar Beams" type="number" value={beams} onChange={e => { const v = parseInt(e.target.value, 10) || 0; setBeams(v) }} />
+          <TextField size="small" label="Lidar FOV" type="number" inputProps={{ step: 0.1 }} value={fov} onChange={e => { const v = parseFloat(e.target.value) || 0; setFov(v) }} />
+          <TextField size="small" label="Lidar Range" type="number" value={range} onChange={e => { const v = parseInt(e.target.value, 10) || 0; setRange(v) }} />
+          <TextField size="small" label="Ultra Range" type="number" value={ultraRange} onChange={e => { const v = parseInt(e.target.value, 10) || 0; setUltraRange(v) }} />
+          <TextField size="small" label="Ultra Width" type="number" inputProps={{ step: 0.1 }} value={ultraWidth} onChange={e => { const v = parseFloat(e.target.value) || 0; setUltraWidth(v) }} />
+          <TextField size="small" label="Cam Width" type="number" value={camW} onChange={e => { const v = parseInt(e.target.value, 10) || 0; setCamW(v) }} />
+          <TextField size="small" label="Cam Height" type="number" value={camH} onChange={e => { const v = parseInt(e.target.value, 10) || 0; setCamH(v) }} />
+          <TextField size="small" label="Cam Downsample" type="number" value={camDS} onChange={e => { const v = parseInt(e.target.value, 10) || 0; setCamDS(v) }} />
+        </Box>
+        <Button variant="contained" fullWidth onClick={apply}>Apply Configuration</Button>
       </Stack>
     </Paper>
   )
