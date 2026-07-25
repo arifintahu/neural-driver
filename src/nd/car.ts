@@ -23,11 +23,17 @@ export const MAX_SPEED_NORM = 520
 const SPAWN_LATERAL = 0.4
 const SPAWN_HEADING = 0.25
 const RAY_STEP = 22
+/** Bisection steps used to refine a beam's edge distance once the march has bracketed the
+ *  boundary. Each step halves the bracket, so 4 steps narrow the 22-unit RAY_STEP bracket to
+ *  under 1.5 units. */
+const EDGE_REFINE_ITERS = 4
 
 /** Spawns at a random centerline index with lateral and heading jitter.
  *  Random starts are the main exploration lever available without a teacher. */
 export function spawnCar(t: Track, rng: () => number): Car {
-  const idx = Math.floor(rng() * t.N) % t.N
+  // rng() is documented to return a value in [0, 1), so Math.floor(rng() * t.N) is already
+  // in [0, t.N - 1] — no modulo needed to stay in range.
+  const idx = Math.floor(rng() * t.N)
   const p = t.c[idx], tg = t.tan[idx]
   const off = (rng() * 2 - 1) * SPAWN_LATERAL * t.half
   return {
@@ -54,6 +60,17 @@ function wrapPi(a: number) {
  * Observation: one normalised distance per LIDAR beam, then speed, heading error and
  * upcoming curvature. Each beam reports the nearer of the track edge and the first cone,
  * so obstacles need no dedicated inputs.
+ *
+ * The track-edge march calls `nearest()` far more heavily than any other consumer in this
+ * module — roughly 28 samples per beam times `cfg.beams` beams, so several hundred calls per
+ * observation, versus a single call for `lateral`. Consecutive samples are only RAY_STEP
+ * (22 units) apart, so near one of `nearest()`'s documented imprecise zones (see its doc
+ * comment — ~3.7% of positions on the Kidney preset) several samples from the same beam can
+ * land in that neighbourhood together, making it likely that some beam in a given observation
+ * misreads: a beam can report near-zero clearance where there is none, or run through a real
+ * boundary and report near-full range. This is a candidate explanation if training on Kidney
+ * later shows instability — `nearest()` itself is not to be changed, its imprecision there is
+ * inherent to the track shape.
  */
 export function readSensors(t: Track, field: ConeField, car: Car, cfg: SensorCfg): Float32Array {
   const out = new Float32Array(cfg.beams + 3)
@@ -61,12 +78,29 @@ export function readSensors(t: Track, field: ConeField, car: Car, cfg: SensorCfg
   for (let b = 0; b < cfg.beams; b++) {
     const a = car.h - half + (cfg.beams === 1 ? half : (b / (cfg.beams - 1)) * cfg.fov)
     const ca = Math.cos(a), sa = Math.sin(a)
-    let edge = 0
-    while (edge < cfg.range) {
-      const x = car.x + ca * edge, y = car.y + sa * edge
+    const offTrack = (d: number) => {
+      const x = car.x + ca * d, y = car.y + sa * d
       const i = nearest(t, x, y), p = t.c[i], tg = t.tan[i]
-      if (Math.abs((x - p.x) * tg.nx + (y - p.y) * tg.ny) > t.half) break
+      return Math.abs((x - p.x) * tg.nx + (y - p.y) * tg.ny) > t.half
+    }
+    let edge = 0
+    let bracketed = false
+    while (edge < cfg.range) {
+      if (offTrack(edge)) { bracketed = true; break }
       edge += RAY_STEP
+    }
+    if (bracketed) {
+      // The march above only brackets the boundary to within one RAY_STEP (22 units); without
+      // this refinement the reported edge distance is biased outward by up to a full step —
+      // up to ~18% of the track half-width, right where precision matters most (near a wall).
+      // Bisection narrows that bracket: EDGE_REFINE_ITERS steps costs the same number of extra
+      // nearest() calls per beam that hits a boundary.
+      let lo = Math.max(0, edge - RAY_STEP), hi = edge
+      for (let it = 0; it < EDGE_REFINE_ITERS; it++) {
+        const mid = (lo + hi) / 2
+        if (offTrack(mid)) hi = mid; else lo = mid
+      }
+      edge = (lo + hi) / 2
     }
     const limit = Math.min(cfg.range, edge)
     out[b] = Math.min(limit, field.raycast(car.x, car.y, ca, sa, limit)) / cfg.range

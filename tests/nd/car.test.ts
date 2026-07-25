@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrack, lateral, TRACK_HALF } from '../../src/nd/track'
+import { buildFromCenterline, buildTrack, lateral, TRACK_HALF } from '../../src/nd/track'
 import { ConeField, mulberry32 } from '../../src/nd/world'
 import { CAR_RADIUS, readSensors, spawnCar, stepCar } from '../../src/nd/car'
 
@@ -60,6 +60,31 @@ describe('readSensors', () => {
     const far = { x: car.x + 3000, y: car.y + 2000, r: 40 }
     const other = readSensors(t, new ConeField([far]), car, CFG)
     for (let i = 0; i < CFG.beams; i++) expect(other[i]).toBeCloseTo(clear[i], 6)
+  })
+
+  it('reports the track-edge distance within refinement precision, not RAY_STEP granularity', () => {
+    // A straight centerline gives an exact geometric answer: the boundary sits at a constant
+    // perpendicular offset (TRACK_HALF) from the centerline everywhere, so a beam fired
+    // straight at it has a known, exact expected distance. The pre-fix march (22-unit steps,
+    // no refinement) is biased outward by up to a full RAY_STEP (measured: up to 22 units,
+    // ~18% of TRACK_HALF); bisection refinement should bring that down close to zero.
+    const spacing = 20, N = 400
+    const c = Array.from({ length: N }, (_, i) => ({ x: i * spacing, y: 0 }))
+    const t = buildFromCenterline(c, TRACK_HALF, N * spacing + 200, 1000)
+
+    const carX = 4000
+    const range = 620
+    // Measured post-fix worst-case error across a sweep of lateral offsets was ~0.69 units,
+    // comfortably under the ~1.5-unit bound four bisection steps guarantee on a 22-unit
+    // bracket; 2 gives margin without resurrecting the old ~22-unit failure mode.
+    const TOLERANCE = 2
+    for (const y0 of [-100, -60, -20, 0, 20, 60, 100]) {
+      const expected = TRACK_HALF - y0
+      const car = { x: carX, y: y0, h: Math.PI / 2, speed: 0, idx: 0, steps: 0, prevSteer: 0, epReturn: 0, epSteps: 0, path: [] as number[] }
+      const obs = readSensors(t, new ConeField([]), car, { beams: 1, fov: 0, range })
+      const edge = obs[0] * range
+      expect(Math.abs(edge - expected)).toBeLessThan(TOLERANCE)
+    }
   })
 })
 
