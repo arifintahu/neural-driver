@@ -64,15 +64,25 @@ function checkGradients(shiftLogpOld: number, mixedSigns: boolean, seed: number)
   return worst
 }
 
-// Tolerance rationale (measured, not guessed — see task-7-report.md for the full evidence):
-// Net stores every activation/weight/gradient in Float32Array, so ppoGrads' analytic
-// gradient and the central-difference numeric gradient are both computed through
-// Float32 rounding. A double-precision reimplementation of the identical maths gives
-// worst-case relative errors of ~1e-4 for these three regimes; the Float32 version,
-// re-run over 10+ trials (net init is unseeded, per the brief), tops out around 2.3e-2.
-// A deliberately inverted clip-derivative sign (the exact bug this test exists to catch)
-// produces errors of 1.0-326, i.e. >=100%. 5e-2 sits comfortably above the measured
-// Float32 noise floor and two orders of magnitude below any real sign/formula bug.
+// Tolerance rationale — measured, not guessed.
+//
+// Net stores every activation, weight and gradient in Float32Array, so both the analytic
+// gradient and the central-difference numeric gradient are computed through Float32
+// rounding. A double-precision reimplementation of the identical maths reaches ~1e-4;
+// the Float32 version tops out around 2.3e-2. So the brief's original 2e-3 was below the
+// arithmetic's own noise floor and flaked.
+//
+// The threshold was then mutation-tested: correct code peaks at 2.07e-2 (a ~2.4x margin),
+// while every bug class constructed against it is caught 12/12 —
+//   inverted clip condition      1.0  - 283   (all three regimes)
+//   dropped tanh derivative      31   - 159   (all three regimes)
+//   flipped logStd sign          1.99 - 3.03  (all three regimes)
+//   entropy applied per-sample   8.4e-2 - 11.9 (regimes 1 and 2 only)
+//   clip gradient never zeroed   282          (CLIP-BINDING REGIME ONLY)
+//
+// That last row is why all three regimes below must stay. Forgetting to zero the gradient
+// when the clip binds is invisible at ratios near one — it is a bug that behaves correctly
+// right up until the update is largest. Deleting the third test would hide it entirely.
 const GRAD_TOL = 5e-2
 
 describe('ppoGrads', () => {
