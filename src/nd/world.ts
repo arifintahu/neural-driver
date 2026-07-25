@@ -30,11 +30,20 @@ export function mulberry32(seed: number): () => number {
 
 /**
  * Places cones near the centerline at `spacing = round(1/density)` index intervals.
- * Every cone satisfies `half + |offset| - r >= MIN_FREE_GAP`, so at least one side of the
- * track always remains passable, and no cone lands within MIN_INDEX_SPACING centerline
- * indices of the previously placed one; candidates that violate either are resampled.
+ * Every cone satisfies `half + |offset| - r >= MIN_FREE_GAP` as a cheap first filter, and no
+ * cone lands within MIN_INDEX_SPACING centerline indices of the previously placed one;
+ * candidates that violate either are resampled. That per-cone check is not sufficient on its
+ * own — two cones on opposite sides near the same arc position can each pass it while jointly
+ * leaving a much narrower corridor — so a validation pass (`enforcePassableCorridor`) follows
+ * placement to guarantee the true, combined corridor invariant.
  */
 export function generateCones(t: Track, density: number, seed: number): Cone[] {
+  return enforcePassableCorridor(t, placeCandidateCones(t, density, seed))
+}
+
+/** The per-cone-filtered placement pass, before the combined-corridor validation pass runs.
+ *  Exported only so tests can measure how many candidates the validation pass removes. */
+export function placeCandidateCones(t: Track, density: number, seed: number): Cone[] {
   const rng = mulberry32(seed)
   const spacing = Math.max(1, Math.round(1 / Math.max(1e-6, density)))
   const cones: Cone[] = []
@@ -55,6 +64,78 @@ export function generateCones(t: Track, density: number, seed: number): Cone[] {
     if (placed) cones.push(placed)
   }
   return cones
+}
+
+type BlockedInterval = { lo: number; hi: number; idx: number }
+
+/** Blocked lateral intervals at station `i`, and the widest surviving gap across the full
+ *  track width. Each cone that reaches this station (|along| < r) projects onto the lateral
+ *  axis as a chord `[lat - halfChord, lat + halfChord]`; merging those intervals and measuring
+ *  the largest remaining span is the true passability test — a per-cone check cannot see cones
+ *  combining across the track width, nor cones reaching in from a nearby lobe. */
+function corridorAt(t: Track, cones: Cone[], i: number): { free: number; blocked: BlockedInterval[] } {
+  const p = t.c[i], tg = t.tan[i]
+  const blocked: BlockedInterval[] = []
+  for (let ci = 0; ci < cones.length; ci++) {
+    const c = cones[ci]
+    const dx = c.x - p.x, dy = c.y - p.y
+    const along = dx * tg.x + dy * tg.y
+    if (Math.abs(along) >= c.r) continue
+    const lat = dx * tg.nx + dy * tg.ny
+    const halfChord = Math.sqrt(c.r * c.r - along * along)
+    blocked.push({ lo: lat - halfChord, hi: lat + halfChord, idx: ci })
+  }
+  blocked.sort((a, b) => a.lo - b.lo)
+  let free = 0, cursor = -t.half
+  for (const b of blocked) {
+    if (b.lo > cursor) free = Math.max(free, b.lo - cursor)
+    cursor = Math.max(cursor, b.hi)
+  }
+  free = Math.max(free, t.half - cursor)
+  return { free, blocked }
+}
+
+/**
+ * The narrowest true corridor anywhere on the track: at every centerline station, every cone
+ * that reaches it is projected onto the lateral axis, overlapping projections are merged, and
+ * the widest surviving gap is measured. The minimum of that over all stations is the real
+ * passable-corridor width — this is the specification `generateCones` must satisfy, not the
+ * per-cone approximation used to prune candidates during placement.
+ */
+export function narrowestCorridor(t: Track, cones: Cone[]): number {
+  let worst = Infinity
+  for (let i = 0; i < t.N; i++) worst = Math.min(worst, corridorAt(t, cones, i).free)
+  return worst
+}
+
+/**
+ * Guarantees the passable-corridor invariant by removing cones until it holds. While the
+ * narrowest true corridor is below MIN_FREE_GAP, finds the station responsible, then — among
+ * the cones that block that station — removes whichever one's removal frees up the most space
+ * there, and re-checks from scratch. List length strictly decreases each iteration, so this
+ * terminates; an empty cone list trivially satisfies the invariant (free space equals the full
+ * track width everywhere).
+ */
+function enforcePassableCorridor(t: Track, cones: Cone[]): Cone[] {
+  let list = cones.slice()
+  while (list.length > 0) {
+    let worstFree = Infinity, worstIdx = -1
+    for (let i = 0; i < t.N; i++) {
+      const free = corridorAt(t, list, i).free
+      if (free < worstFree) { worstFree = free; worstIdx = i }
+    }
+    if (worstIdx < 0 || worstFree >= MIN_FREE_GAP) break
+    const { blocked } = corridorAt(t, list, worstIdx)
+    let bestFree = -Infinity, removeIdx = -1
+    for (const b of blocked) {
+      const without = list.filter((_, idx) => idx !== b.idx)
+      const free = corridorAt(t, without, worstIdx).free
+      if (free > bestFree) { bestFree = free; removeIdx = b.idx }
+    }
+    if (removeIdx < 0) break
+    list = list.filter((_, idx) => idx !== removeIdx)
+  }
+  return list
 }
 
 /** Uniform grid over cones. Cell size exceeds the largest cone radius, which the

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrack, lateral, nearest, TRACK_HALF } from '../../src/nd/track'
+import { buildTrack, lateral, nearest, Track, TRACK_HALF } from '../../src/nd/track'
 import {
-  Cone, ConeField, CONE_R_MAX, generateCones, MIN_FREE_GAP, mulberry32
+  Cone, ConeField, CONE_R_MAX, generateCones, MIN_FREE_GAP, mulberry32, narrowestCorridor,
+  placeCandidateCones
 } from '../../src/nd/world'
 
 function bruteRaycast(cones: Cone[], ox: number, oy: number, dx: number, dy: number, maxDist: number) {
@@ -36,8 +37,45 @@ describe('mulberry32', () => {
   })
 })
 
+const PRESETS = ['Oval', 'Winding', 'Kidney', 'Rounded rect', 'Hairpins']
+const SEEDS = 20
+const DENSITIES = [0.06, 0.12, 0.20]
+
+describe('narrowestCorridor', () => {
+  it('returns the full inner-to-outer track width for an empty cone list', () => {
+    // The spec algorithm merges blocked intervals across the full lateral span
+    // [-half, +half]; with no cones at all, that whole 2*half span is free.
+    const t = buildTrack('Oval')
+    expect(narrowestCorridor(t, [])).toBe(2 * t.half)
+  })
+
+  it('returns something smaller for a cone placed at the centerline', () => {
+    const t = buildTrack('Oval')
+    const c = { x: t.c[0].x, y: t.c[0].y, r: 30 }
+    expect(narrowestCorridor(t, [c])).toBeLessThan(t.half)
+  })
+})
+
 describe('generateCones', () => {
-  it('always leaves a passable corridor', () => {
+  it('always leaves a passable corridor (true combined-cone invariant)', () => {
+    const narrowestByDensity: Record<number, number> = Object.fromEntries(DENSITIES.map(d => [d, Infinity]))
+    for (const preset of PRESETS) {
+      const t = buildTrack(preset)
+      for (let seed = 0; seed < SEEDS; seed++) {
+        for (const density of DENSITIES) {
+          const cones = generateCones(t, density, seed)
+          const worst = narrowestCorridor(t, cones)
+          narrowestByDensity[density] = Math.min(narrowestByDensity[density], worst)
+          expect(worst).toBeGreaterThanOrEqual(MIN_FREE_GAP)
+        }
+      }
+    }
+    for (const density of DENSITIES) {
+      console.log(`density ${density}: narrowest true corridor after fix = ${narrowestByDensity[density].toFixed(2)}u`)
+    }
+  })
+
+  it('keeps the existing per-cone free-gap check as a sanity floor', () => {
     const t = buildTrack('Winding')
     for (let seed = 0; seed < 25; seed++) {
       for (const cones of [generateCones(t, 0.06, seed), generateCones(t, 0.12, seed)]) {
@@ -47,6 +85,29 @@ describe('generateCones', () => {
           expect(c.r).toBeLessThanOrEqual(CONE_R_MAX)
         }
       }
+    }
+  })
+
+  it('reports how many cones the validation pass removes, per density', () => {
+    // Compares the per-cone-filtered candidate set (placeCandidateCones) against the final,
+    // validated output (generateCones) across every preset x seed combination, so the cost of
+    // the combined-corridor guarantee is visible.
+    for (const density of DENSITIES) {
+      let before = 0, after = 0
+      for (const preset of PRESETS) {
+        const t = buildTrack(preset)
+        for (let seed = 0; seed < SEEDS; seed++) {
+          before += placeCandidateCones(t, density, seed).length
+          after += generateCones(t, density, seed).length
+        }
+      }
+      const n = PRESETS.length * SEEDS
+      console.log(
+        `density ${density}: avg candidates ${(before / n).toFixed(2)}, ` +
+        `avg after validation ${(after / n).toFixed(2)}, ` +
+        `avg removed ${((before - after) / n).toFixed(2)}`
+      )
+      expect(after).toBeLessThanOrEqual(before)
     }
   })
 
