@@ -80,7 +80,7 @@ describe('Net', () => {
     // own tiny magnitude). The 'flags corrupted gradients' test below verifies empirically,
     // against this same fixed seeded net, that a real bug is still caught — sign-flipped
     // weight gradients, dropped bias gradients, a single zeroed weight gradient, and even a
-    // 5% uniform scale of a layer's weight gradients all push the worst relative error well
+    // 10% uniform scale of a layer's weight gradients all push the worst relative error well
     // past 0.05.
     expect(worst).toBeLessThan(0.05)
   })
