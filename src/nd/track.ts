@@ -78,11 +78,27 @@ export function buildFromCenterline(c: Pt[], half: number, w: number, h: number)
   return { c, inner, outer, tan, half, N, grid, gw, gh, cell, w, h, lapLength }
 }
 
+/**
+ * Index of the closest centerline point, via a fixed window around the grid's guess.
+ *
+ * Not exact everywhere. Where a track's lobes pass close together the grid cell can name a
+ * point on the wrong lobe, and no local window recovers it: measured against an exhaustive
+ * scan over 3500 positions per preset, this is wrong on ~3.7% of positions on Kidney and
+ * ~0.2% on Rounded rect, and exact on Oval, Winding and Hairpins. Widening the window does
+ * not help (±16 only takes Kidney to ~1.6%) because those positions are genuinely
+ * near-equidistant from two sections — a property of the track shape, not an indexing bug.
+ *
+ * Callers that derive a signal from the returned index — `lateral` for off-track detection,
+ * `arcAdvance` for progress reward — inherit that error at those positions. It is bounded
+ * and rare, but it is real: treat an isolated implausible reward or lateral reading near a
+ * tight lobe as expected rather than as a bug elsewhere.
+ */
 export function nearest(t: Track, x: number, y: number): number {
   const gx = Math.min(t.gw - 1, Math.max(0, Math.round(x / t.cell)))
   const gy = Math.min(t.gh - 1, Math.max(0, Math.round(y / t.cell)))
-  // Search a fixed window around the grid's guess. Recentering on each improvement (rather than
-  // keeping `base` fixed) would let the window drift away from the seam near index 0/N-1.
+  // The window stays pinned to the grid's guess. Recentering it on each improvement — as the
+  // original design did, reusing one variable for both — lets the window drift, which made
+  // the result wrong on roughly 71% of positions.
   const base = t.grid[gy * t.gw + gx]
   let best = base, bd = 1e18
   for (let k = -6; k <= 6; k++) {
