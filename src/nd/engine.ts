@@ -157,6 +157,7 @@ export class Engine {
     this.cfg.trackName = name
     this.buildWorld()
     this.buf.reset()
+    this.syncBufferCapacity()
     this.phase = 'collect'
     this.job = null
   }
@@ -166,9 +167,19 @@ export class Engine {
     this.cones = generateCones(this.track, this.cfg.obstacleDensity, seed)
     this.field = new ConeField(this.cones)
     this.buf.reset()
+    this.syncBufferCapacity()
     this.phase = 'collect'
     this.job = null
     for (let i = 0; i < CARS; i++) this.cars[i] = spawnCar(this.track, this.rng)
+  }
+
+  /** Reallocates the rollout buffer to match `cfg.rolloutSteps` if it has changed since the
+   *  buffer was built. Only safe to call when every lane is empty (right after `buf.reset()`),
+   *  since resizing a buffer with in-flight data would corrupt the current rollout. */
+  private syncBufferCapacity() {
+    if (this.buf.steps !== this.cfg.rolloutSteps) {
+      this.buf = new RolloutBuffer(CARS, this.cfg.rolloutSteps)
+    }
   }
 
   // ---------- stepping ----------
@@ -324,6 +335,10 @@ export class Engine {
 
   private runMinibatch() {
     const job = this.job!
+    // Picks up a config change made mid-training without needing a rebuild (which would
+    // discard learned weights).
+    this.policyOpt.lr = this.cfg.lr
+    this.valueOpt.lr = this.cfg.lr
     const { batch, order } = job
     const n = order.length
     const end = Math.min(n, job.cursor + this.cfg.minibatch)
@@ -411,6 +426,7 @@ export class Engine {
     this.job = null
     this.phase = 'collect'
     this.buf.reset()
+    this.syncBufferCapacity()
   }
 
   // ---------- readouts and io ----------

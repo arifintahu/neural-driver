@@ -1,5 +1,5 @@
 // Left rail: network shape, training hyper-parameters, sensors and world config.
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { CARS, Engine } from '../../nd/engine'
 import { Act, Init } from '../../nd/net'
 import { ACT_OPTIONS, NDState, Preset, Scenario, Tab } from './state'
@@ -258,7 +258,7 @@ function TrainTab({ s, eng, patch }: RailProps) {
 function SensorsTab({ s, patch, applyNet }: RailProps) {
   const toggles: [keyof NDState, string][] = [
     ['showLidar', 'LIDAR beams'], ['showUltra', 'Ultrasonic cone'],
-    ['showCam', 'Camera patch'], ['showTrails', 'Ghost trails of past epochs']
+    ['showCam', 'Camera patch'], ['showTrails', 'Ghost trails of past episodes']
   ]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -316,6 +316,19 @@ function SensorsTab({ s, patch, applyNet }: RailProps) {
 
 function WorldTab(p: RailProps) {
   const { s, tracks, patch, selectTrack, exportTrack, setObstacles, selectScenario, savePreset, loadPreset, deletePreset } = p
+
+  // The Density slider fires onChange continuously while dragging. regenerateObstacles() is an
+  // expensive passability search, so debounce it — the displayed value still updates immediately.
+  const [density, setDensity] = useState(s.obstacleDensity)
+  const densityTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => { setDensity(s.obstacleDensity) }, [s.obstacleDensity])
+  useEffect(() => () => { if (densityTimer.current) clearTimeout(densityTimer.current) }, [])
+  const onDensityChange = (v: number) => {
+    setDensity(v)
+    if (densityTimer.current) clearTimeout(densityTimer.current)
+    densityTimer.current = setTimeout(() => setObstacles(v, s.obstacleSeed), 150)
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div>
@@ -362,10 +375,10 @@ function WorldTab(p: RailProps) {
 
       <div>
         <Label style={{ marginBottom: 8 }}>Obstacles</Label>
-        <Slider label="Density" value={s.obstacleDensity.toFixed(3)} raw={s.obstacleDensity}
+        <Slider label="Density" value={density.toFixed(3)} raw={density}
           min={0.02} max={0.2} step={0.005}
           hint="Cones are placed every round(1/density) centerline points."
-          onChange={v => setObstacles(v, s.obstacleSeed)} />
+          onChange={onDensityChange} />
         <button
           onClick={() => setObstacles(s.obstacleDensity, Math.floor(Math.random() * 1e9))}
           style={{ ...ghostBtn, height: 29, borderRadius: 8, fontSize: 11, width: '100%' }}

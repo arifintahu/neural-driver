@@ -155,6 +155,49 @@ describe('Episodes', () => {
   })
 })
 
+describe('Live config changes', () => {
+  it('applies a learning-rate change from cfg on the very next update, without a rebuild', () => {
+    const a = new Engine(cfg(), 5)
+    const b = new Engine(cfg(), 5)
+    for (let i = 0; i < 16; i++) { a.tick(1); b.tick(1) }
+    expect(a.phase).toBe('update')
+    expect(b.phase).toBe('update')
+    // Same seed, same rollout so far -> identical trajectories. Only b's lr changes, and only
+    // in cfg — the Adam instances were already constructed with the old lr.
+    b.cfg.lr = a.cfg.lr * 10
+    a.finishUpdate()
+    b.finishUpdate()
+    expect(identical(snapshotWeights(a), snapshotWeights(b))).toBe(false)
+  })
+
+  it('resizes the rollout buffer to match cfg.rolloutSteps at the next safe reset point', () => {
+    const e = new Engine(cfg({ rolloutSteps: 8 }), 5)
+    for (let i = 0; i < 8; i++) e.tick(1)
+    e.finishUpdate()
+    expect(e.snaps.length).toBe(1)
+    expect((e as any).buf.steps).toBe(8)
+
+    // Change takes effect only once the in-flight buffer is genuinely empty again — this
+    // rollout still completes at the old size.
+    e.cfg.rolloutSteps = 32
+    for (let i = 0; i < 8; i++) e.tick(1)
+    e.finishUpdate()
+    expect(e.snaps.length).toBe(2)
+    expect((e as any).buf.steps).toBe(32)
+
+    // The next rollout actually requires the new capacity, and training stays healthy.
+    for (let i = 0; i < 32; i++) e.tick(1)
+    expect(e.phase).toBe('update')
+    e.finishUpdate()
+    expect(e.snaps.length).toBe(3)
+    for (const s of e.snaps) {
+      expect(Number.isFinite(s.meanReturn)).toBe(true)
+      expect(Number.isFinite(s.policyLoss)).toBe(true)
+      expect(Number.isFinite(s.valueLoss)).toBe(true)
+    }
+  })
+})
+
 describe('World changes', () => {
   it('regenerates obstacles without touching the policy', () => {
     const e = new Engine(cfg(), 4)
