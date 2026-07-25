@@ -11,7 +11,11 @@ export const CONE_R_MAX = 46
 export const CONE_MAX_OFFSET = 0.55
 /** Minimum free lateral gap that must remain on one side of every cone. */
 export const MIN_FREE_GAP = 70
-const MIN_INDEX_SPACING = 25
+const MIN_INDEX_SPACING = 10
+/** Rationale: Prevents two cones at maximum radius (46 units each) from sitting at the same arc
+ *  position on opposite sides of the track and blocking passage. Two such cones stop overlapping
+ *  once they are 2 × 46 = 92 world units apart along the centerline. Centerline points sit
+ *  roughly 11–13 world units apart, so ~8 indices suffices; 10 carries margin. */
 
 /** Small fast seeded PRNG, so cone layouts are reproducible. */
 export function mulberry32(seed: number): () => number {

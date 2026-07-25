@@ -50,11 +50,11 @@ describe('generateCones', () => {
     }
   })
 
-  it('keeps consecutive cones at least 25 centerline indices apart', () => {
+  it('keeps consecutive cones at least 10 centerline indices apart', () => {
     const t = buildTrack('Hairpins')
     const cones = generateCones(t, 0.06, 3)
     const idx = cones.map(c => nearest(t, c.x, c.y)).sort((a, b) => a - b)
-    for (let i = 1; i < idx.length; i++) expect(idx[i] - idx[i - 1]).toBeGreaterThanOrEqual(25)
+    for (let i = 1; i < idx.length; i++) expect(idx[i] - idx[i - 1]).toBeGreaterThanOrEqual(10)
   })
 
   it('is deterministic for a given seed and varies across seeds', () => {
@@ -63,9 +63,16 @@ describe('generateCones', () => {
     expect(generateCones(t, 0.06, 1)).not.toEqual(generateCones(t, 0.06, 2))
   })
 
-  it('places more cones at higher density', () => {
+  it('places more cones at higher density with meaningful effect across the range', () => {
     const t = buildTrack('Oval')
-    expect(generateCones(t, 0.12, 5).length).toBeGreaterThan(generateCones(t, 0.04, 5).length)
+    const count04 = generateCones(t, 0.04, 5).length
+    const count06 = generateCones(t, 0.06, 5).length
+    const count12 = generateCones(t, 0.12, 5).length
+    // density parameter must have real observable effect: 0.12 should produce
+    // significantly more cones than 0.04 (not just one more), and 0.06 in between
+    expect(count12).toBeGreaterThan(count06)
+    expect(count06).toBeGreaterThan(count04)
+    expect(count12 - count04).toBeGreaterThan(10) // meaningful difference across range
   })
 })
 
