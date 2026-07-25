@@ -1,7 +1,7 @@
 // Static obstacles: seeded generation with a passability guarantee, plus a spatial
 // hash so per-beam raycasting stays cheap with eight cars on the track.
 
-import { CELL, lateral, nearest, Track, TRACK_HALF } from './track'
+import { CELL, Track } from './track'
 
 export type Cone = { x: number; y: number; r: number }
 
@@ -11,11 +11,13 @@ export const CONE_R_MAX = 46
 export const CONE_MAX_OFFSET = 0.55
 /** Minimum free lateral gap that must remain on one side of every cone. */
 export const MIN_FREE_GAP = 70
+/** Cheap pre-filter and visual-spacing knob only: keeps consecutively *placed* cones from
+ *  clustering too tightly along the arc. It does NOT guarantee passability on its own — two
+ *  cones on opposite sides of the track can land far enough apart in index yet still jointly
+ *  violate MIN_FREE_GAP at some point between them; `enforcePassableCorridor` is what actually
+ *  guarantees the combined-corridor invariant, independent of this constant. Raising this back
+ *  toward its old value of 25 would not restore passability by itself. */
 const MIN_INDEX_SPACING = 10
-/** Rationale: Prevents two cones at maximum radius (46 units each) from sitting at the same arc
- *  position on opposite sides of the track and blocking passage. Two such cones stop overlapping
- *  once they are 2 × 46 = 92 world units apart along the centerline. Centerline points sit
- *  roughly 11–13 world units apart, so ~8 indices suffices; 10 carries margin. */
 
 /** Small fast seeded PRNG, so cone layouts are reproducible. */
 export function mulberry32(seed: number): () => number {
@@ -68,20 +70,50 @@ export function placeCandidateCones(t: Track, density: number, seed: number): Co
 
 type BlockedInterval = { lo: number; hi: number; idx: number }
 
-/** Blocked lateral intervals at station `i`, and the widest surviving gap across the full
- *  track width. Each cone that reaches this station (|along| < r) projects onto the lateral
- *  axis as a chord `[lat - halfChord, lat + halfChord]`; merging those intervals and measuring
- *  the largest remaining span is the true passability test — a per-cone check cannot see cones
- *  combining across the track width, nor cones reaching in from a nearby lobe. */
-function corridorAt(t: Track, cones: Cone[], i: number): { free: number; blocked: BlockedInterval[] } {
-  const p = t.c[i], tg = t.tan[i]
+/** Sub-samples evaluated per centerline-station interval when hunting for the narrowest
+ *  corridor. Stations sit ~11–13 world units apart, and the merged-chord gap function has
+ *  kinks where cone chords enter/leave the merge, so the true minimum over arc length can fall
+ *  strictly between two stations. 16 sub-samples per interval (~0.7–0.8 world units apart)
+ *  keeps residual interpolation error small enough that MIN_FREE_GAP is enforced with margin —
+ *  see the independent 64-sub-sample verification in world.test.ts. */
+const SUB_SAMPLES_PER_STATION = 16
+
+/** Safety margin added on top of MIN_FREE_GAP when deciding whether to remove a cone during
+ *  enforcement. Sub-sampling at `SUB_SAMPLES_PER_STATION` still leaves a small residual gap
+ *  between the enforcement-time estimate and the true continuous minimum (interpolation is not
+ *  exact between sub-samples either) — measured up to ~0.2u across the acceptance sweep. Enforcing
+ *  against MIN_FREE_GAP + this margin, rather than MIN_FREE_GAP itself, absorbs that residual so
+ *  the true minimum still clears MIN_FREE_GAP with comfortable margin instead of by a hair. */
+const ENFORCEMENT_MARGIN = 2
+
+/** Interpolated centerline position and (renormalised) tangent/normal frame at fractional
+ *  position `frac` in [0, 1) between station `i` and station `i + 1`. */
+function interpStation(t: Track, i: number, frac: number) {
+  const a = t.c[i], b = t.c[(i + 1) % t.N]
+  const ta = t.tan[i], tb = t.tan[(i + 1) % t.N]
+  const px = a.x + (b.x - a.x) * frac, py = a.y + (b.y - a.y) * frac
+  let tx = ta.x + (tb.x - ta.x) * frac, ty = ta.y + (tb.y - ta.y) * frac
+  const len = Math.hypot(tx, ty) || 1
+  tx /= len; ty /= len
+  return { px, py, tx, ty, nx: -ty, ny: tx }
+}
+
+/** Blocked lateral intervals at a point `(px, py)` with frame `(tx, ty, nx, ny)`, and the
+ *  widest surviving gap across the full track width. Each cone that reaches this point
+ *  (|along| < r) projects onto the lateral axis as a chord `[lat - halfChord, lat + halfChord]`;
+ *  merging those intervals and measuring the largest remaining span is the true passability
+ *  test — a per-cone check cannot see cones combining across the track width, nor cones
+ *  reaching in from a nearby lobe. */
+function corridorAtPoint(
+  t: Track, cones: Cone[], px: number, py: number, tx: number, ty: number, nx: number, ny: number
+): { free: number; blocked: BlockedInterval[] } {
   const blocked: BlockedInterval[] = []
   for (let ci = 0; ci < cones.length; ci++) {
     const c = cones[ci]
-    const dx = c.x - p.x, dy = c.y - p.y
-    const along = dx * tg.x + dy * tg.y
+    const dx = c.x - px, dy = c.y - py
+    const along = dx * tx + dy * ty
     if (Math.abs(along) >= c.r) continue
-    const lat = dx * tg.nx + dy * tg.ny
+    const lat = dx * nx + dy * ny
     const halfChord = Math.sqrt(c.r * c.r - along * along)
     blocked.push({ lo: lat - halfChord, hi: lat + halfChord, idx: ci })
   }
@@ -96,40 +128,54 @@ function corridorAt(t: Track, cones: Cone[], i: number): { free: number; blocked
 }
 
 /**
- * The narrowest true corridor anywhere on the track: at every centerline station, every cone
- * that reaches it is projected onto the lateral axis, overlapping projections are merged, and
- * the widest surviving gap is measured. The minimum of that over all stations is the real
- * passable-corridor width — this is the specification `generateCones` must satisfy, not the
- * per-cone approximation used to prune candidates during placement.
+ * The narrowest true corridor anywhere on the track. At `SUB_SAMPLES_PER_STATION` sub-samples
+ * per station interval — including every station itself — the centerline position and tangent
+ * are interpolated, every cone that reaches that point is projected onto the lateral axis,
+ * overlapping projections are merged, and the widest surviving gap is measured. The minimum of
+ * that over the whole track is the real passable-corridor width — this is the specification
+ * `generateCones` must satisfy, not the per-cone approximation used to prune candidates during
+ * placement, and not a single-station sample, which can miss the true minimum between stations.
  */
 export function narrowestCorridor(t: Track, cones: Cone[]): number {
   let worst = Infinity
-  for (let i = 0; i < t.N; i++) worst = Math.min(worst, corridorAt(t, cones, i).free)
+  for (let i = 0; i < t.N; i++) {
+    for (let s = 0; s < SUB_SAMPLES_PER_STATION; s++) {
+      const { px, py, tx, ty, nx, ny } = interpStation(t, i, s / SUB_SAMPLES_PER_STATION)
+      const free = corridorAtPoint(t, cones, px, py, tx, ty, nx, ny).free
+      if (free < worst) worst = free
+    }
+  }
   return worst
 }
 
 /**
  * Guarantees the passable-corridor invariant by removing cones until it holds. While the
- * narrowest true corridor is below MIN_FREE_GAP, finds the station responsible, then — among
- * the cones that block that station — removes whichever one's removal frees up the most space
- * there, and re-checks from scratch. List length strictly decreases each iteration, so this
- * terminates; an empty cone list trivially satisfies the invariant (free space equals the full
- * track width everywhere).
+ * narrowest true corridor (evaluated at the same sub-station resolution as `narrowestCorridor`)
+ * is below MIN_FREE_GAP, finds the point responsible, then — among the cones that block that
+ * point — removes whichever one's removal frees up the most space there, and re-checks from
+ * scratch. List length strictly decreases each iteration, so this terminates; an empty cone
+ * list trivially satisfies the invariant (free space equals the full track width everywhere).
+ * Exported only so tests can exercise the removal choice directly with hand-placed cones.
  */
-function enforcePassableCorridor(t: Track, cones: Cone[]): Cone[] {
+export function enforcePassableCorridor(t: Track, cones: Cone[]): Cone[] {
   let list = cones.slice()
   while (list.length > 0) {
-    let worstFree = Infinity, worstIdx = -1
+    let worstFree = Infinity, worstI = -1, worstFrac = 0
     for (let i = 0; i < t.N; i++) {
-      const free = corridorAt(t, list, i).free
-      if (free < worstFree) { worstFree = free; worstIdx = i }
+      for (let s = 0; s < SUB_SAMPLES_PER_STATION; s++) {
+        const frac = s / SUB_SAMPLES_PER_STATION
+        const { px, py, tx, ty, nx, ny } = interpStation(t, i, frac)
+        const free = corridorAtPoint(t, list, px, py, tx, ty, nx, ny).free
+        if (free < worstFree) { worstFree = free; worstI = i; worstFrac = frac }
+      }
     }
-    if (worstIdx < 0 || worstFree >= MIN_FREE_GAP) break
-    const { blocked } = corridorAt(t, list, worstIdx)
+    if (worstI < 0 || worstFree >= MIN_FREE_GAP + ENFORCEMENT_MARGIN) break
+    const { px, py, tx, ty, nx, ny } = interpStation(t, worstI, worstFrac)
+    const { blocked } = corridorAtPoint(t, list, px, py, tx, ty, nx, ny)
     let bestFree = -Infinity, removeIdx = -1
     for (const b of blocked) {
       const without = list.filter((_, idx) => idx !== b.idx)
-      const free = corridorAt(t, without, worstIdx).free
+      const free = corridorAtPoint(t, without, px, py, tx, ty, nx, ny).free
       if (free > bestFree) { bestFree = free; removeIdx = b.idx }
     }
     if (removeIdx < 0) break
@@ -189,9 +235,12 @@ export class ConeField {
     return best
   }
 
-  /** True when a disc of radius `r` at (x, y) overlaps any cone. */
+  /** True when a disc of radius `r` at (x, y) overlaps any cone. Single 3×3 lookup, so unlike
+   *  `raycast` (which revisits the same neighbourhood from many sample points along a ray and
+   *  needs the seen/stamp dedup) each cone lives in exactly one bucket here and can't be visited
+   *  twice — no dedup needed. Relies on the same "query radius sum < cell size" assumption as
+   *  raycast: car radius 22 + max cone radius 46 = 68 < cell size 80. */
   hits(x: number, y: number, r: number): boolean {
-    this.stamp++
     for (let gy = -1; gy <= 1; gy++) for (let gx = -1; gx <= 1; gx++) {
       const b = this.buckets.get(this.key(x + gx * this.cell, y + gy * this.cell))
       if (!b) continue

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildTrack, lateral, nearest, Track, TRACK_HALF } from '../../src/nd/track'
 import {
-  Cone, ConeField, CONE_R_MAX, generateCones, MIN_FREE_GAP, mulberry32, narrowestCorridor,
-  placeCandidateCones
+  Cone, ConeField, CONE_R_MAX, enforcePassableCorridor, generateCones, MIN_FREE_GAP, mulberry32,
+  narrowestCorridor, placeCandidateCones
 } from '../../src/nd/world'
 
 function bruteRaycast(cones: Cone[], ox: number, oy: number, dx: number, dy: number, maxDist: number) {
@@ -53,6 +53,31 @@ describe('narrowestCorridor', () => {
     const t = buildTrack('Oval')
     const c = { x: t.c[0].x, y: t.c[0].y, r: 30 }
     expect(narrowestCorridor(t, [c])).toBeLessThan(t.half)
+  })
+})
+
+describe('enforcePassableCorridor', () => {
+  it('removes the cone whose removal frees the most space, when two individually-valid cones jointly block a station', () => {
+    // Hand-placed fixture, not routed through placeCandidateCones: two cones at the same arc
+    // station (index 0) on opposite sides of the centerline. Each passes the per-cone check on
+    // its own, but together their chords overlap in the middle and leave less than
+    // MIN_FREE_GAP. This isolates the removal *choice* itself, independent of the randomised
+    // integration coverage in the tests above.
+    const t = buildTrack('Oval')
+    const p = t.c[0], tg = t.tan[0]
+    const a: Cone = { x: p.x + tg.nx * 10, y: p.y + tg.ny * 10, r: 46 }
+    const b: Cone = { x: p.x + tg.nx * -15, y: p.y + tg.ny * -15, r: 40 }
+    expect(TRACK_HALF + 10 - a.r).toBeGreaterThanOrEqual(MIN_FREE_GAP) // a passes alone
+    expect(TRACK_HALF + 15 - b.r).toBeGreaterThanOrEqual(MIN_FREE_GAP) // b passes alone
+    expect(narrowestCorridor(t, [a, b])).toBeLessThan(MIN_FREE_GAP) // but not together
+
+    const result = enforcePassableCorridor(t, [a, b])
+
+    expect(narrowestCorridor(t, result)).toBeGreaterThanOrEqual(MIN_FREE_GAP)
+    // Removing `a` frees 97u at this station; removing `b` frees only 66u (still under the
+    // floor). The heuristic must pick the removal that actually restores the invariant, not
+    // just the larger cone or the first one in the blocked list.
+    expect(result).toEqual([b])
   })
 })
 
@@ -107,7 +132,10 @@ describe('generateCones', () => {
         `avg after validation ${(after / n).toFixed(2)}, ` +
         `avg removed ${((before - after) / n).toFixed(2)}`
       )
-      expect(after).toBeLessThanOrEqual(before)
+      // The validation pass should only ever need to drop a small fraction of candidates to
+      // restore the combined-corridor invariant. A regression that starts removing most of the
+      // field (e.g. a bug that keeps re-flagging the same station) would blow well past this.
+      expect(before - after).toBeLessThan(before * 0.25)
     }
   })
 
