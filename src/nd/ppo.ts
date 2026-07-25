@@ -1,5 +1,7 @@
 // PPO: diagonal-Gaussian policy maths, rollout storage, GAE, and the clipped objective.
 
+import { Net } from './net'
+
 export const ACT_DIM = 2
 
 export const LOG_STD_INIT = Math.log(0.6)
@@ -127,4 +129,107 @@ export function computeGAE(lane: Lane, lastVal: number, gamma: number, lam: numb
     ret[t] = carry + lane.val[t]
   }
   return { adv, ret }
+}
+
+export type Batch = {
+  obs: Float32Array[]
+  act: Float32Array[]
+  logpOld: Float32Array
+  adv: Float32Array
+  ret: Float32Array
+}
+
+export type PPOHyper = { clip: number; valueCoef: number; entCoef: number }
+
+export type PPOStats = {
+  loss: number
+  policyLoss: number
+  valueLoss: number
+  entropy: number
+  approxKL: number
+  clipFrac: number
+}
+
+/** Squashed policy mean for one observation. */
+export function policyMean(policy: Net, obs: Float32Array, out: Float32Array) {
+  const raw = policy.forward(obs)
+  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(raw[i])
+}
+
+/**
+ * Accumulates gradients of the PPO objective into `policy`, `value` and `logStdGrad`.
+ * Existing gradients are zeroed first, so one call equals one minibatch.
+ */
+export function ppoGrads(
+  policy: Net, value: Net, logStd: Float32Array, logStdGrad: Float32Array,
+  batch: Batch, hp: PPOHyper
+): PPOStats {
+  const n = batch.obs.length
+  policy.zeroGrad()
+  value.zeroGrad()
+  logStdGrad.fill(0)
+
+  const dim = logStd.length
+  const mean = new Float32Array(dim)
+  const dRaw = new Float32Array(dim)
+  const dvOut = new Float32Array(1)
+
+  let policyLoss = 0, valueLoss = 0, klSum = 0, clipped = 0
+
+  for (let k = 0; k < n; k++) {
+    const obs = batch.obs[k], u = batch.act[k], A = batch.adv[k]
+
+    // --- policy forward ---
+    const raw = policy.forward(obs)
+    for (let i = 0; i < dim; i++) mean[i] = Math.tanh(raw[i])
+    const logp = logProbOf(u, mean, logStd)
+    const logRatio = logp - batch.logpOld[k]
+    const ratio = Math.exp(logRatio)
+
+    const lo = 1 - hp.clip, hi = 1 + hp.clip
+    const unclipped = ratio * A
+    const clampedRatio = Math.max(lo, Math.min(hi, ratio))
+    const clippedTerm = clampedRatio * A
+    const objective = Math.min(unclipped, clippedTerm)
+    policyLoss += -objective / n
+
+    // d(-min)/d ratio: -A unless the clipped branch is binding, in which case zero.
+    const clipBinding = ratio < lo || ratio > hi
+    const usesUnclipped = unclipped <= clippedTerm
+    const dRatio = (usesUnclipped || !clipBinding) ? -A / n : 0
+    const dLogp = dRatio * ratio
+
+    for (let i = 0; i < dim; i++) {
+      const sigma = Math.exp(logStd[i])
+      const z = (u[i] - mean[i]) / sigma
+      // logp gradients
+      dRaw[i] = dLogp * (z / sigma) * (1 - mean[i] * mean[i])
+      logStdGrad[i] += dLogp * (z * z - 1)
+    }
+    policy.backward(dRaw)
+
+    // --- value forward ---
+    const v = value.forward(obs)[0]
+    const diff = v - batch.ret[k]
+    valueLoss += hp.valueCoef * diff * diff / n
+    dvOut[0] = 2 * hp.valueCoef * diff / n
+    value.backward(dvOut)
+
+    // PPO health indicators
+    klSum += (ratio - 1) - logRatio
+    if (clipBinding) clipped++
+  }
+
+  // Entropy does not depend on the sample, so it enters the loss once.
+  const ent = entropyOf(logStd)
+  for (let i = 0; i < dim; i++) logStdGrad[i] += -hp.entCoef
+
+  return {
+    loss: policyLoss + valueLoss - hp.entCoef * ent,
+    policyLoss,
+    valueLoss,
+    entropy: ent,
+    approxKL: klSum / n,
+    clipFrac: clipped / n
+  }
 }
