@@ -1,0 +1,121 @@
+// Static obstacles: seeded generation with a passability guarantee, plus a spatial
+// hash so per-beam raycasting stays cheap with eight cars on the track.
+
+import { CELL, lateral, nearest, Track, TRACK_HALF } from './track'
+
+export type Cone = { x: number; y: number; r: number }
+
+export const CONE_R_MIN = 26
+export const CONE_R_MAX = 46
+/** Maximum lateral offset as a fraction of the track half-width. */
+export const CONE_MAX_OFFSET = 0.55
+/** Minimum free lateral gap that must remain on one side of every cone. */
+export const MIN_FREE_GAP = 70
+const MIN_INDEX_SPACING = 25
+
+/** Small fast seeded PRNG, so cone layouts are reproducible. */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6D2B79F5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/**
+ * Places cones near the centerline at `spacing = round(1/density)` index intervals.
+ * Every cone satisfies `half + |offset| - r >= MIN_FREE_GAP`, so at least one side of the
+ * track always remains passable, and no cone lands within MIN_INDEX_SPACING centerline
+ * indices of the previously placed one; candidates that violate either are resampled.
+ */
+export function generateCones(t: Track, density: number, seed: number): Cone[] {
+  const rng = mulberry32(seed)
+  const spacing = Math.max(1, Math.round(1 / Math.max(1e-6, density)))
+  const cones: Cone[] = []
+  let lastIdx = -Infinity
+  for (let base = 0; base + spacing <= t.N; base += spacing) {
+    let placed: Cone | null = null
+    for (let attempt = 0; attempt < 12 && !placed; attempt++) {
+      const jitter = Math.round((rng() * 2 - 1) * 6)
+      const i = Math.min(t.N - 1, Math.max(0, base + jitter))
+      const off = (rng() * 2 - 1) * CONE_MAX_OFFSET * t.half
+      const r = CONE_R_MIN + rng() * (CONE_R_MAX - CONE_R_MIN)
+      if (i - lastIdx < MIN_INDEX_SPACING) continue
+      if (t.half + Math.abs(off) - r < MIN_FREE_GAP) continue
+      const p = t.c[i], tg = t.tan[i]
+      placed = { x: p.x + tg.nx * off, y: p.y + tg.ny * off, r }
+      lastIdx = i
+    }
+    if (placed) cones.push(placed)
+  }
+  return cones
+}
+
+/** Uniform grid over cones. Cell size exceeds the largest cone radius, which the
+ *  raycast sampling relies on for correctness. */
+export class ConeField {
+  private buckets = new Map<number, number[]>()
+  private seen: Int32Array
+  private stamp = 0
+
+  constructor(public cones: Cone[], private cell = CELL) {
+    this.seen = new Int32Array(cones.length)
+    for (let i = 0; i < cones.length; i++) {
+      const key = this.key(cones[i].x, cones[i].y)
+      const b = this.buckets.get(key)
+      if (b) b.push(i)
+      else this.buckets.set(key, [i])
+    }
+  }
+
+  private key(x: number, y: number) {
+    return (Math.floor(y / this.cell) << 16) ^ (Math.floor(x / this.cell) & 0xffff)
+  }
+
+  /** Distance along a unit direction to the first cone surface, or `maxDist` if clear. */
+  raycast(ox: number, oy: number, dx: number, dy: number, maxDist: number): number {
+    if (!this.cones.length) return maxDist
+    let best = maxDist
+    this.stamp++
+    const step = this.cell / 2
+    for (let s = 0; s <= maxDist + step; s += step) {
+      const px = ox + dx * Math.min(s, maxDist), py = oy + dy * Math.min(s, maxDist)
+      for (let gy = -1; gy <= 1; gy++) for (let gx = -1; gx <= 1; gx++) {
+        const b = this.buckets.get(this.key(px + gx * this.cell, py + gy * this.cell))
+        if (!b) continue
+        for (const i of b) {
+          if (this.seen[i] === this.stamp) continue
+          this.seen[i] = this.stamp
+          const c = this.cones[i]
+          const ocx = ox - c.x, ocy = oy - c.y
+          const bq = ocx * dx + ocy * dy
+          const cq = ocx * ocx + ocy * ocy - c.r * c.r
+          const disc = bq * bq - cq
+          if (disc < 0) continue
+          const sq = Math.sqrt(disc)
+          const t1 = -bq - sq, t2 = -bq + sq
+          const hit = t1 >= 0 ? t1 : t2 >= 0 ? 0 : -1
+          if (hit >= 0 && hit < best) best = hit
+        }
+      }
+    }
+    return best
+  }
+
+  /** True when a disc of radius `r` at (x, y) overlaps any cone. */
+  hits(x: number, y: number, r: number): boolean {
+    this.stamp++
+    for (let gy = -1; gy <= 1; gy++) for (let gx = -1; gx <= 1; gx++) {
+      const b = this.buckets.get(this.key(x + gx * this.cell, y + gy * this.cell))
+      if (!b) continue
+      for (const i of b) {
+        const c = this.cones[i]
+        const rr = c.r + r
+        if ((c.x - x) ** 2 + (c.y - y) ** 2 < rr * rr) return true
+      }
+    }
+    return false
+  }
+}
