@@ -380,7 +380,12 @@ function WorldTab(p: RailProps) {
           hint="Cones are placed every round(1/density) centerline points."
           onChange={onDensityChange} />
         <button
-          onClick={() => setObstacles(s.obstacleDensity, Math.floor(Math.random() * 1e9))}
+          onClick={() => {
+            // Cancel any pending debounced density write, or it would land ~150ms later and
+            // silently replace the layout this click just generated.
+            if (densityTimer.current) clearTimeout(densityTimer.current)
+            setObstacles(s.obstacleDensity, Math.floor(Math.random() * 1e9))
+          }}
           style={{ ...ghostBtn, height: 29, borderRadius: 8, fontSize: 11, width: '100%' }}
         >Regenerate obstacles</button>
         <Hint style={{ marginTop: 6 }}>
