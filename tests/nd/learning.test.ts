@@ -73,15 +73,26 @@ describe('learning', () => {
   // entCoef to 0.02 did not fix it (early 105.0 vs late 96.4, still failing); halving
   // lr to 1.5e-4 made it worse (early 98.4 vs late 73.7); reward scale has no exposed
   // EngineConfig knob (return normalisation is a hardcoded RunningStd in engine.ts) so
-  // there was nothing to tune there. Raising rolloutSteps to 256 (lever 4, lower-variance
-  // advantage estimates) fixed it: early 97.9 vs late 164.9, a clean pass, with
-  // meanReturn also continuing to climb (~2 -> ~5-6) instead of plateauing.
+  // there was nothing to tune there. Raising rolloutSteps to 256 (lever 4) fixed it:
+  // early 97.9 vs late 164.9, a clean pass, with meanReturn also continuing to climb
+  // (~2 -> ~5-6) instead of plateauing. Two mechanisms could plausibly explain why
+  // this lever worked, and this run does not distinguish between them: (1) a longer
+  // rollout gives lower-variance advantage estimates, or (2) at a fixed update index
+  // (e.snaps.slice(5, 20)), doubling rolloutSteps means each car has also seen ~2x
+  // the environment steps and ~2x the gradient minibatches, which alone could shrink
+  // the "hasn't started moving yet" window independent of any variance effect. All we
+  // can claim is that raising rolloutSteps measurably fixed the test, not why.
   it('learns to avoid cones — fewer terminations with obstacles after training', { timeout: 900_000 }, () => {
     const e = new Engine(trainingCfg({ obstacleDensity: 0.06, rolloutSteps: 256 }), 2468)
     train(e, 60)
     const earlyLen = meanOf(e.snaps.slice(5, 20).map(s => s.meanEpisodeLength))
+    const earlyReturn = meanOf(e.snaps.slice(5, 20).map(s => s.meanReturn))
     train(e, 250)
     const lateLen = meanOf(e.snaps.slice(-20).map(s => s.meanEpisodeLength))
+    const lateReturn = meanOf(e.snaps.slice(-20).map(s => s.meanReturn))
     expect(lateLen).toBeGreaterThan(earlyLen)
+    // Distinguishes "learned to dodge" from "learned to freeze": a policy that merely
+    // stopped moving would also inflate meanEpisodeLength, but would not improve return.
+    expect(lateReturn).toBeGreaterThan(earlyReturn)
   })
 })
