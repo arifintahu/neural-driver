@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:fast": "vitest run --exclude \"**/learning.test.ts\"",
+    "test:watch": "vitest --exclude \"**/learning.test.ts\""
   },
   "dependencies": {
     "@emotion/react": "^11.13.3",
