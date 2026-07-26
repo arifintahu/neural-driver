@@ -22,6 +22,8 @@ rewind to any past update and inspect what the network looked like then.
 
 ## Quickstart
 
+Requires Node 18 or 20+.
+
 ```bash
 npm install
 npm run dev
@@ -35,6 +37,21 @@ npm test        # full suite, ~90 tests including a slow end-to-end learning che
 npm run test:fast  # unit tests only, skips the slow learning acceptance test (~3s)
 npm run build    # production build
 ```
+
+## Using the app
+
+- **Top bar** — Pause/resume, the Learning/Frozen mode toggle, sim speed, and a layout
+  switcher (three panel arrangements, same data).
+- **Network tab** — edit hidden layer sizes and activations, choose a weight
+  initialization, export the current policy to a JSON file or import one back in.
+- **Training tab** — PPO hyperparameters: learning rate, discount, GAE λ, clip range,
+  entropy/value coefficients, rollout length.
+- **Sensors tab** — LIDAR beam count, field of view, and range.
+- **World tab** — track shape, obstacle density with a "Regenerate obstacles" button,
+  export the current track layout, and save/load named presets of the full configuration.
+- **Epoch scrubber** (bottom bar) — click any past update on the timeline to inspect the
+  network, loss curve, and weight histograms as they were at that point; drag back to
+  "live" to resume following training in real time.
 
 ## The concept
 
@@ -129,6 +146,18 @@ clipping boundary, track/obstacle geometry invariants, and a slow end-to-end tes
 actually trains a policy for a few hundred updates and asserts the return improves. Run
 `npm run test:fast` while iterating and `npm test` before committing.
 
+## Limitations
+
+- **Training isn't guaranteed to converge on a given run.** PPO from a random
+  initialization has real variance — an unlucky seed can spend longer failing before it
+  finds a working policy. Re-init weights and let it run again if a run looks stuck.
+- **Training needs the tab actually rendering.** The animation loop drives both rendering
+  and rollout collection, so a backgrounded or non-composited tab (e.g. inside some
+  headless/embedded browser contexts) will pause training along with the visuals.
+- **Sensor precision is approximate**, not exact, on the two track shapes whose lobes pass
+  close to each other (Kidney, Rounded rect) — a small fraction of positions can report a
+  slightly-off nearest-track-point reading. Documented in `src/nd/track.ts`.
+
 ## Project structure
 
 ```
@@ -144,3 +173,7 @@ src/
   ui/nd/         React shell around the engine
 tests/nd/        Vitest suite mirroring src/nd/
 ```
+
+## License
+
+[MIT](LICENSE)
