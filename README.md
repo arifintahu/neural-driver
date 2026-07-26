@@ -47,13 +47,12 @@ adjusts the policy to make good actions more likely. That's the whole loop:
 sensors → policy network → action → environment step → reward → PPO update
 ```
 
-**Why obstacles forced this.** An earlier version of this project used supervised
-imitation learning: a network was trained to copy the output of a hand-written geometric
-driving controller. That works fine on an empty track, because the geometric controller
-already knows how to follow a clean racing line — but it has no idea what a cone is, so it
-can't produce a "correct" action to imitate around one. Any behavior the teacher can't
-demonstrate, the student can't learn. Obstacle avoidance meant switching the entire
-learning approach from cloning a teacher to learning from reward.
+**Why not imitation learning.** A simpler alternative would be training the network to
+copy a hand-written geometric driving controller. That works fine on an empty track,
+because the geometric controller already knows how to follow a clean racing line — but it
+has no idea what a cone is, so it can't produce a "correct" action to imitate around one.
+Any behavior a teacher can't demonstrate, a student can't learn from imitation. Obstacle
+avoidance requires learning from reward instead of cloning a teacher.
 
 **Reward shape.** Every step, the car is scored on:
 
