@@ -96,4 +96,11 @@ describe('RolloutBuffer', () => {
     expect(buf.full).toBe(false)
     expect(buf.lanes[0].n).toBe(0)
   })
+
+  it('throws instead of silently dropping a push once a lane is full', () => {
+    const buf = new RolloutBuffer(1, 1)
+    const o = new Float32Array(3), a = new Float32Array(2)
+    buf.push(0, o, a, 0, 0, 0, false, false, 0)
+    expect(() => buf.push(0, o, a, 0, 0, 0, false, false, 0)).toThrow(/lane 0/)
+  })
 })

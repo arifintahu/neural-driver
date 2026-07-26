@@ -233,4 +233,33 @@ describe('Serialisation', () => {
     expect(e.policy.layers[0].weights[0]).toBeCloseTo(w0, 6)
     expect(e.logStd[0]).toBeCloseTo(ls0, 6)
   })
+
+  it('round-trips the value network, so an imported model resumes with a trained critic', () => {
+    const e = new Engine(cfg(), 6)
+    for (let i = 0; i < 16; i++) e.tick(1)
+    e.finishUpdate()
+    const json = JSON.parse(JSON.stringify(e.toJSON())) as any
+    expect(json.valueLayers.length).toBe(e.value.layers.length)
+    const vw0 = e.value.layers[0].weights[0]
+    const vb0 = e.value.layers[0].biases[0]
+    // Sanity check the fixture actually exercises the bug: a fresh rebuild's critic must differ
+    // from the trained one, otherwise this test can't tell "restored" from "still random".
+    e.rebuild()
+    expect(e.value.layers[0].weights[0]).not.toBeCloseTo(vw0, 6)
+
+    e.loadWeights(json.layers, json.logStd, json.valueLayers)
+    expect(e.value.layers[0].weights[0]).toBeCloseTo(vw0, 6)
+    expect(e.value.layers[0].biases[0]).toBeCloseTo(vb0, 6)
+  })
+
+  it('loads an old export with no value network without throwing, keeping the policy restore intact', () => {
+    const e = new Engine(cfg(), 6)
+    for (let i = 0; i < 16; i++) e.tick(1)
+    e.finishUpdate()
+    const json = JSON.parse(JSON.stringify(e.toJSON())) as any
+    const w0 = e.policy.layers[0].weights[0]
+    e.rebuild()
+    expect(() => e.loadWeights(json.layers, json.logStd)).not.toThrow()
+    expect(e.policy.layers[0].weights[0]).toBeCloseTo(w0, 6)
+  })
 })

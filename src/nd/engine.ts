@@ -6,7 +6,7 @@ import { Cone, ConeField, generateCones, mulberry32 } from './world'
 import { CAR_RADIUS, Car, readSensors, SensorCfg, spawnCar, stepCar } from './car'
 import {
   ACT_DIM, Batch, clampLogStd, computeGAE, logProbOf, LOG_STD_INIT,
-  policyMean, ppoGrads, RolloutBuffer
+  policyMean, ppoGrads, RolloutBuffer, sampleAction
 } from './ppo'
 
 export const CARS = 8
@@ -193,6 +193,9 @@ export class Engine {
   }
 
   private collectStep() {
+    // Guards the focus/activeCars invariant: if activeCars() ever shrinks (e.g. a future
+    // change that toggles frozen mode with a non-zero focus), keep focus pointing at a live car.
+    if (this.focus >= this.activeCars()) this.focus = 0
     const active = this.activeCars()
     const mean = new Float32Array(ACT_DIM)
     const u = new Float32Array(ACT_DIM)
@@ -203,7 +206,7 @@ export class Engine {
       policyMean(this.policy, obs, mean)
 
       if (this.cfg.learning) {
-        for (let i = 0; i < ACT_DIM; i++) u[i] = mean[i] + Math.exp(this.logStd[i]) * this.randn()
+        sampleAction(mean, this.logStd, u, this.randn)
       } else {
         u.set(mean)
       }
@@ -366,6 +369,8 @@ export class Engine {
       clip: this.cfg.clip, valueCoef: this.cfg.valueCoef, entCoef: this.cfg.entCoef
     })
 
+    // Intentionally the pre-clip gradient norm: a post-clip norm would read ~constant at the
+    // clip threshold whenever clipping engages, which is less useful for spotting instability.
     for (let li = 0; li < this.policy.layers.length; li++) {
       const gW = this.policy.layers[li].gW
       let sq = 0
@@ -445,11 +450,19 @@ export class Engine {
       layers: this.policy.layers.map(l => ({
         in: l.inSize, out: l.outSize, activation: l.activation,
         weights: Array.from(l.weights), biases: Array.from(l.biases)
+      })),
+      valueLayers: this.value.layers.map(l => ({
+        in: l.inSize, out: l.outSize, activation: l.activation,
+        weights: Array.from(l.weights), biases: Array.from(l.biases)
       }))
     }
   }
 
-  loadWeights(layers: { weights: number[]; biases: number[] }[], logStd?: number[]) {
+  loadWeights(
+    layers: { weights: number[]; biases: number[] }[],
+    logStd?: number[],
+    valueLayers?: { weights: number[]; biases: number[] }[]
+  ) {
     layers.forEach((l, i) => {
       const target = this.policy.layers[i]
       if (!target || target.weights.length !== l.weights.length) return
@@ -459,6 +472,16 @@ export class Engine {
     if (logStd && logStd.length === ACT_DIM) {
       this.logStd.set(logStd)
       clampLogStd(this.logStd)
+    }
+    // valueLayers is absent on older exports — fall back to the freshly rebuilt (random) critic
+    // rather than throwing, so old model files stay loadable.
+    if (valueLayers) {
+      valueLayers.forEach((l, i) => {
+        const target = this.value.layers[i]
+        if (!target || target.weights.length !== l.weights.length) return
+        target.weights.set(l.weights)
+        target.biases.set(l.biases)
+      })
     }
   }
 }

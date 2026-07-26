@@ -75,7 +75,9 @@ export class RolloutBuffer {
   push(lane: number, obs: Float32Array, act: Float32Array, logp: number, val: number,
        rew: number, terminated: boolean, truncated: boolean, bootVal: number) {
     const L = this.lanes[lane]
-    if (L.n >= this.steps) return
+    if (L.n >= this.steps) {
+      throw new Error(`RolloutBuffer: lane ${lane} is already full (capacity ${this.steps})`)
+    }
     const i = L.n
     L.obs[i] = Float32Array.from(obs)
     L.act[i] = Float32Array.from(act)
@@ -91,6 +93,11 @@ export class RolloutBuffer {
   get full() { return this.lanes.every(l => l.n >= this.steps) }
 
   reset() {
+    // logp/val/rew are left uncleared here: every reader (computeGAE, the minibatch builder)
+    // bounds its loop by `n`, and `push` always overwrites index i before it can be read, so
+    // stale contents past the old `n` are never observed. terminated/truncated/bootVal are
+    // still zeroed below, matching the array-level reset that obs/act get via length = 0 —
+    // not required for correctness, just kept symmetric with the rest of this reset.
     for (const l of this.lanes) {
       l.n = 0
       l.obs.length = 0

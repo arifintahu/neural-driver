@@ -129,7 +129,7 @@ export function NeuralDriver() {
       const next = { ...sRef.current, arch, beams: Math.max(5, (o.inSize ?? sRef.current.beams + 3) - 3) }
       Object.assign(eng.cfg, engineCfg(next))
       eng.rebuild()
-      eng.loadWeights(o.layers, o.logStd)
+      eng.loadWeights(o.layers, o.logStd, o.valueLayers)
       setS({ ...next, scrub: -1 })
     } catch { /* keep the current model on a malformed file */ }
   }
