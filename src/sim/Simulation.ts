@@ -186,7 +186,7 @@ export class Simulation {
 
     if (now - this.autoLogLast > 200) {
       // eslint-disable-next-line no-console
-      console.log('auto', { x: Number(v.x.toFixed(2)), y: Number(v.y.toFixed(2)), speed: Number(speed.toFixed(2)), target: Number(targetSpeedVal.toFixed(2)), throttle: Number(throttle.toFixed(2)), brake: Number(brake.toFixed(2)) })
+      // console.log('auto', { x: Number(v.x.toFixed(2)), y: Number(v.y.toFixed(2)), speed: Number(speed.toFixed(2)), target: Number(targetSpeedVal.toFixed(2)), throttle: Number(throttle.toFixed(2)), brake: Number(brake.toFixed(2)) })
       this.autoLogLast = now
     }
     v.applyControl({ steer, throttle, brake })

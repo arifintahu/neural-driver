@@ -51,17 +51,32 @@ export class Vehicle {
     this.heading += Math.max(-maxSteer, Math.min(maxSteer, this.steer)) * dt * (0.4 + speed * 0.003)
     const nx = this.x + this.vx * dt
     const ny = this.y + this.vy * dt
+
+    // Debug logging
+    if (Math.random() < 0.01) {
+      console.log('Vehicle update:', {
+        dt,
+        vx: this.vx.toFixed(2),
+        vy: this.vy.toFixed(2),
+        oldX: this.x.toFixed(1),
+        oldY: this.y.toFixed(1),
+        newX: nx.toFixed(1),
+        newY: ny.toFixed(1),
+        manualActive: world.manualActive
+      })
+    }
+
     if (world.manualActive) {
       this.x = nx
       this.y = ny
-    } else if (isOnTrack(world.track, nx, ny)) {
-      this.x = nx
-      this.y = ny
     } else {
-      this.vx *= 0.95
-      this.vy *= 0.95
+      // Always allow movement during AI training
+      // The Environment class will detect off-track and end the episode
       this.x = nx
       this.y = ny
+      if (!isOnTrack(world.track, nx, ny)) {
+        this.collisions++
+      }
     }
     let colliding = false
     for (const o of world.obstacles) {

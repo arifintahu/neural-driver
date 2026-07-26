@@ -48,14 +48,47 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
   const runningRef = React.useRef(false)
 
   const start = () => {
-    if (!sim || !net) return
-    net.lr = lr
+    console.log('Train button clicked, sim:', !!sim, 'net:', !!net)
+    if (!sim) {
+      console.error('Cannot start training: simulation is null')
+      return
+    }
+
+    // Force network creation if it doesn't exist
+    let networkToUse = net
+    if (!networkToUse) {
+      console.log('Network is null, creating from specs...')
+      const el = document.getElementById('nn-specs')
+      if (el) {
+        try {
+          const specs = JSON.parse(el.textContent || '[]')
+          const inputSize = sim.getStateVector().length
+          networkToUse = new Network(inputSize, specs)
+          setNet(networkToUse)
+          console.log('Created network with', specs.length, 'layers, input size:', inputSize)
+        } catch (e) {
+          console.error('Failed to create network:', e)
+          return
+        }
+      } else {
+        console.error('Cannot find nn-specs element')
+        return
+      }
+    }
+
+    networkToUse.lr = lr
     const env = new Environment(sim.getWorld())
+
+    // Pause the simulation's internal timer and disable auto-drive
+    // The training environment will handle world.update() calls
+    sim.pause()
+    sim.setAutoDriveEnabled(false)
+
     setRunning(true)
     runningRef.current = true
 
     if (algo === 'ga') {
-      const population = new Population(net, pop)
+      const population = new Population(networkToUse, pop)
       const ga = new TrainerGA(env, mut)
       ga.reset(pop)
       const loop = () => {
@@ -63,14 +96,16 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
         // Run 10 steps per frame to keep UI responsive but training fast
         const res = ga.step(population, () => sim.getStateVector(), 10)
         if (res.done && res.bestScore !== undefined) {
+          console.log('GA episode complete, score:', res.bestScore)
           setRewardHistory(prev => [...prev.slice(-199), res.bestScore!])
           if (onRewardUpdate) onRewardUpdate(res.bestScore!)
         }
         requestAnimationFrame(loop)
       }
+      console.log('Starting GA training with population:', pop)
       loop()
     } else {
-      const agent = new Agent(net)
+      const agent = new Agent(networkToUse)
       const trainer = new TrainerRL(env, agent)
       trainer.reset()
       const loop = () => {
@@ -78,11 +113,13 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
         // Run 10 steps per frame
         const res = trainer.step(10, () => sim.getStateVector())
         if (res.done && res.reward !== undefined) {
+          console.log('RL episode complete, reward:', res.reward)
           setRewardHistory(prev => [...prev.slice(-199), res.reward!])
           if (onRewardUpdate) onRewardUpdate(res.reward!)
         }
         requestAnimationFrame(loop)
       }
+      console.log('Starting RL training')
       loop()
     }
   }
@@ -90,6 +127,11 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
   const stop = () => {
     setRunning(false)
     runningRef.current = false
+    // Restart simulation and re-enable auto-drive
+    if (sim) {
+      sim.setAutoDriveEnabled(true)
+      sim.start()
+    }
   }
 
   return (
@@ -117,6 +159,14 @@ export function TrainingControlsReact({ sim, onRewardUpdate }: { sim: Simulation
             <input hidden type="file" accept="application/json" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const n = await uploadModel(f); setNet(n) }} />
           </Button>
         </Box>
+
+        {!net && (
+          <Box sx={{ p: 2, bgcolor: 'info.dark', borderRadius: 1, border: '1px solid', borderColor: 'info.main' }}>
+            <Typography variant="caption" color="info.light">
+              Configure a neural network above to enable training
+            </Typography>
+          </Box>
+        )}
 
         <Box sx={{ height: 160, mt: 2 }}>
           <Typography variant="subtitle2" gutterBottom>Training Progress</Typography>
