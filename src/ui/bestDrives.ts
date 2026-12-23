@@ -1,16 +1,22 @@
-// The fastest drive on each road, kept until the page is closed.
+// The fastest drive on each road.
+
+import type { BestTimes } from '../game/storage'
 
 const NAMES = ['First quarter', 'Second quarter', 'Third quarter', 'Last quarter']
 
 export type SectionRow = { name: string; time: number; best: number | null }
 
-export function createBestDrives() {
-  const best = new Map<number, number[]>()
+/** `onChange` gets all best times after each new one, for saving. */
+export function createBestDrives(initial: BestTimes = {}, onChange: (best: BestTimes) => void = () => {}) {
+  const best = { ...initial }
   return {
     /** Remembers a drive and returns the best one before it. `sections` is the total time at the end of each section. */
     add(seed: number, sections: number[]): number[] | null {
-      const before = best.get(seed) ?? null
-      if (!before || sections[sections.length - 1] < before[before.length - 1]) best.set(seed, sections)
+      const before = best[seed] ?? null
+      if (!before || sections[sections.length - 1] < before[before.length - 1]) {
+        best[seed] = [...sections]
+        onChange({ ...best })
+      }
       return before
     }
   }

@@ -68,3 +68,11 @@ export function createRecorder(): Recorder {
   }
   return recorder
 }
+
+/** Checks a drive that comes from storage. */
+export function isRecording(x: unknown): x is Recording {
+  const r = x as Recording | null
+  const list = (a: unknown, length: number) => a instanceof Float32Array && a.length === length && a.every(Number.isFinite)
+  return r?.version === 1 && r.car === 'crossover' && r.route?.type === 'coast' && Number.isFinite(r.route.seed)
+    && r.count > 0 && list(r.inputs, r.count * INPUTS) && list(r.actions, r.count * ACT_DIM)
+}

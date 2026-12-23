@@ -20,3 +20,12 @@ it('compares the time spent in each section, then the whole road', () => {
   ])
   expect(compareSections([10, 25, 30, 40], null)[0]).toEqual({ name: 'First quarter', time: 10, best: null })
 })
+
+it('starts from saved times and reports every new best', () => {
+  const saved: Record<number, number[]>[] = []
+  const best = createBestDrives({ 3: [10, 20, 30, 40] }, b => saved.push(b))
+  expect(best.add(3, [11, 22, 33, 44])).toEqual([10, 20, 30, 40])
+  expect(saved).toEqual([])
+  best.add(3, [9, 18, 27, 36])
+  expect(saved).toEqual([{ 3: [9, 18, 27, 36] }])
+})

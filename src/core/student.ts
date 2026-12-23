@@ -99,3 +99,25 @@ function tested(s: Student, w: Weights, exam: Exam): Student {
 /** The milestones with one more, unless it was reached before. */
 const reach = (s: Student, kind: Milestone['kind']): Milestone[] =>
   s.milestones.some(m => m.kind === kind) ? s.milestones : [...s.milestones, { kind, lesson: s.lessons }]
+
+const KINDS = ['obstacle', 'fullRoute', 'noCrash', 'fasterThanItself', 'fasterThanYou']
+
+/** Checks an AI that comes from storage or from a file. */
+export function isStudent(x: unknown): x is Student {
+  if (typeof x !== 'object' || x === null) return false
+  const s = x as Student
+  const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0
+  const orNull = (n: unknown, check: (n: any) => boolean) => n === null || check(n)
+  const share = (n: unknown) => number(n) && (n as number) <= 1
+  const setup = (v: Setup) => v?.type === 'coast' && v.weather === 'clear' && v.car === 'crossover' && v.sensors === 'all'
+    && ['none', 'some', 'lots'].includes(v.obstacles)
+  const exam = (e: Exam) => share(e?.score) && number(e.finished) && number(e.obstaclesPassed)
+    && orNull(e.full, f => typeof f?.finished === 'boolean' && number(f.time) && number(f.setbacks))
+  return s.version === 1 && s.route === 'coast' && isUsable(s.latest) && isUsable(s.best)
+    && [s.lessons, s.sinceTeaching, s.runs, s.drivesTaught, s.badLessons].every(number)
+    && orNull(s.latestScore, share) && orNull(s.fastest, number) && orNull(s.copiedFrom, number)
+    && orNull(s.setup, setup) && orNull(s.bestExam, exam)
+    && Array.isArray(s.scores) && s.scores.every(share)
+    && Array.isArray(s.milestones) && s.milestones.every(m =>
+      KINDS.includes(m?.kind) && number(m.lesson) && (m.seconds === undefined || number(m.seconds)))
+}
