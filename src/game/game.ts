@@ -10,7 +10,7 @@ import { locate, type RouteSpec } from '../core/route'
 import type { CarState } from '../core/vehicle'
 import type { FromWorker } from '../practice/messages'
 import { createCarModel, interpolateCar, type CarModel } from '../view/carModel'
-import { createChase } from '../view/chaseCamera'
+import { createChase, garageView } from '../view/chaseCamera'
 import { createQualityPicker, type Quality } from '../view/quality'
 import { createStage, type Stage } from '../view/stage'
 import { buildWorld, type World } from '../view/world'
@@ -30,6 +30,8 @@ export type Game = {
   choice(): Choice
   /** Draws another road or car behind the menus. */
   show(c: Choice): void
+  /** Whether a menu lets the player see the car. */
+  setVisible(on: boolean): void
   start(c: Choice): void
   /** Lets the player's AI drive alone. */
   watch(c: Choice): void
@@ -82,6 +84,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   /** Built when practice is first shown. */
   let practiceModels: CarModel[] = []
   let frameId = 0, lastFrame = 0, sinceNotify = 0
+  let visible = true, turning = 0
   /** The picture is out of date, although no time is passing. */
   let stale = true
 
@@ -201,10 +204,13 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   /** Points the camera at a car and draws the picture. */
   function show(car: CarState, object: THREE.Object3D, dt: number) {
     carAt.set(car.x, car.y, car.z)
-    const view = chase.update(car, drive.ground.height, dt, reducedMotion.matches)
+    if (phase === 'start') turning += reducedMotion.matches ? 0 : dt
+    const view = phase === 'start'
+      ? garageView(car, drive.ground.height, turning, stage.camera.aspect)
+      : chase.update(car, drive.ground.height, dt, reducedMotion.matches)
     stage.camera.position.copy(view.position)
     // Outside of driving, a panel covers the bottom of the picture, so look lower to lift the car above it.
-    if (phase === 'start' || phase === 'finished' || phase === 'practice') view.target.y -= 1.8
+    if (phase === 'finished' || phase === 'practice') view.target.y -= 1.8
     stage.camera.lookAt(view.target)
     if (stage.camera.fov !== view.fov) {
       stage.camera.fov = view.fov
@@ -224,6 +230,11 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       drawPractice(now, Math.min(elapsed, 0.1))
       sinceNotify += elapsed
       if (sinceNotify >= NOTIFY_EVERY) notify()
+      return
+    }
+    if (phase === 'start') {
+      if (visible && (stale || !reducedMotion.matches)) draw(1, Math.min(elapsed, 0.1))
+      stale &&= !visible
       return
     }
     if (phase !== 'driving') {
@@ -257,6 +268,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       stale = true
       notify()
     },
+    setVisible(on) { visible = on },
     start(next) {
       newDrive(next)
       enter('driving')

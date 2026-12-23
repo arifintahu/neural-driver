@@ -6,10 +6,11 @@ type Props = {
   onHelp: (on: boolean) => void
   onResume: () => void
   onRestart: () => void
+  onChangeRoute: () => void
   onLeave: () => void
 }
 
-export function PauseMenu({ help, onHelp, onResume, onRestart, onLeave }: Props) {
+export function PauseMenu({ help, onHelp, onResume, onRestart, onChangeRoute, onLeave }: Props) {
   return (
     <div className="veil">
       <div className="panel dialog" role="dialog" aria-modal="true" aria-labelledby="paused" onKeyDown={keepFocusInside}>
@@ -17,6 +18,7 @@ export function PauseMenu({ help, onHelp, onResume, onRestart, onLeave }: Props)
         <div className="actions">
           <button type="button" className="button primary" autoFocus onClick={onResume}>Resume</button>
           <button type="button" className="button" onClick={onRestart}>Restart</button>
+          <button type="button" className="button" onClick={onChangeRoute}>Change route</button>
           <button type="button" className="button" onClick={onLeave}>Leave</button>
         </div>
         <HelpSwitch on={help} onChange={onHelp} />

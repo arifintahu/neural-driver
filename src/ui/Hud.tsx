@@ -58,7 +58,7 @@ export function Hud({ game }: { game: Game }) {
       </button>
 
       <div className="hud-bottom">
-        <div className="progress">
+        <div className="lap-map">
           {lap && <strong className="card lap">{lap}</strong>}
           <RouteMap
             route={drive.route} label="Map of the road with the cars"

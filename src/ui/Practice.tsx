@@ -10,9 +10,9 @@ import { RouteMap } from './RouteMap'
 const SPEEDS: Speed[] = [1, 4, 16, 64]
 const BETWEEN_NEWS = 10_000
 
-type Props = { game: Game; coach: Coach; onWatch: () => void; onDrive: () => void; onRetry: () => void }
+type Props = { game: Game; coach: Coach; onWatch: () => void; onDrive: () => void; onRetry: () => void; onChangeRoute: () => void }
 
-export function Practice({ game, coach, onWatch, onDrive, onRetry }: Props) {
+export function Practice({ game, coach, onWatch, onDrive, onRetry, onChangeRoute }: Props) {
   const { route } = game.drive(), student = coach.student(), model = practiceModel(student, coach.stage())
   const title = useRef<HTMLHeadingElement>(null), news = useNews(model.headline)
   useEffect(() => title.current?.focus(), [])
@@ -33,7 +33,7 @@ export function Practice({ game, coach, onWatch, onDrive, onRetry }: Props) {
         {model.learned.length > 0
           ? <ul>{model.learned.map(({ when, what }) => <li key={what}><span>{when}</span>{what}</li>)}</ul>
           : <p>Nothing yet. Your AI is on its first lesson.</p>}
-        <p className="setup">{setupLine(route.spec)}</p>
+        <p className="setup">{setupLine(game.choice())}</p>
       </section>
 
       <RouteMap
@@ -57,6 +57,7 @@ export function Practice({ game, coach, onWatch, onDrive, onRetry }: Props) {
             <p>{model.learnedFrom}</p>
           </>
         )}
+        <button type="button" className="button" onClick={onChangeRoute}>Change route</button>
         <button type="button" className="button ai" onClick={onWatch}>Watch it drive</button>
         <button type="button" className="button primary" onClick={onDrive}>Drive</button>
       </section>
