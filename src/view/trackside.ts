@@ -15,14 +15,16 @@ const SECTION = 8
 const STAND_SECTIONS = 9
 
 /** Thin poles, so the car goes through them without a crash. */
-export function markerPoles(route: Route, ground: Ground, solid: THREE.Material): THREE.Object3D {
+export function markerPoles(route: Route, ground: Ground, solid: THREE.Material, shining: THREE.Material | null): THREE.Object3D[] {
   const spots: Spot[] = []
   for (let s = 5; s < route.length; s += POLE_EVERY) for (const side of [-1, 1]) {
     const p = pointAt(route, s, side * (route.half + 0.9))
     spots.push({ ...p, y: ground.height(p.x, p.z) })
   }
   const pole = mergeGeometries([box(0.09, 1.5, 0.09, 0, 0.75, 0, 0xf0621c), box(0.1, 0.22, 0.1, 0, 1.3, 0, 0xf6f4ee), box(0.1, 0.12, 0.1, 0, 1.5, 0, 0x1a1c1f)])
-  return instances(pole, solid, spots)
+  const poles = [instances(pole, solid, spots)]
+  if (shining) poles.push(instances(box(0.11, 0.24, 0.11, 0, 1.3, 0, 0xe6ecf2), shining, spots))
+  return poles
 }
 
 /** Where stacks of tyres stand: `half` + 9 m from the middle, on the outside of bends. */

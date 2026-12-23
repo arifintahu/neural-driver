@@ -11,6 +11,8 @@ export type CarModel = {
   object: THREE.Group
   update(car: CarState, speed: number, dt: number): void
   setColour(colour: string): void
+  /** Lights on, for the night. */
+  setLamps(on: boolean): void
   dispose(): void
 }
 
@@ -107,7 +109,7 @@ export function createCarModel(spec: CarSpec, colour: string, ghost = false): Ca
     object.traverse(part => { part.castShadow = false })
   }
 
-  let lastSpeed: number | null = null
+  let lastSpeed: number | null = null, tail = 0.35
   let squat = 0, lean = 0
   return {
     object,
@@ -127,7 +129,12 @@ export function createCarModel(spec: CarSpec, colour: string, ghost = false): Ca
       // The body leans out of a bend and dips its nose under braking.
       body.rotation.set(-squat, 0, -lean)
       const braking = pull < -1.5
-      materials.tail.emissiveIntensity = braking ? 2.6 : 0.35
+      materials.tail.emissiveIntensity = braking ? 2.6 : tail
+    },
+    setLamps(on) {
+      tail = on ? 1.3 : 0.35
+      materials.tail.emissiveIntensity = tail
+      materials.lamp.emissiveIntensity = on ? 3 : 0.9
     },
     setColour(next) { materials.paint.color.set(next) },
     dispose() {

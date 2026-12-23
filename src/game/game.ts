@@ -102,12 +102,16 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     notify()
   }
 
-  const drawRoad = () => { world = buildWorld(stage, drive.route, drive.ground, drive.obstacles, quality) }
+  const drawRoad = () => { world = buildWorld(stage, drive.route, drive.ground, drive.obstacles, quality, reducedMotion.matches) }
+  const newModel = (colour: string, ghost = false) => {
+    const m = createCarModel(carById(choice.car), colour, ghost)
+    m.setLamps(choice.route.weather === 'night')
+    stage.scene.add(m.object)
+    return m
+  }
   const createModels = () => {
-    const car = carById(choice.car)
-    model = createCarModel(car, YOUR_COLOUR)
-    ghostModel = createCarModel(car, AI_COLOUR, true)
-    stage.scene.add(model.object, ghostModel.object)
+    model = newModel(YOUR_COLOUR)
+    ghostModel = newModel(AI_COLOUR, true)
     paint()
   }
   const disposeModels = () => {
@@ -140,7 +144,10 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     if (otherCar && phase !== 'graphicsLost') {
       disposeModels()
       createModels()
-    } else paint()
+    } else {
+      for (const m of [model, ghostModel, ...practiceModels]) m.setLamps(choice.route.weather === 'night')
+      paint()
+    }
     if (redraw && phase !== 'graphicsLost') {
       world.dispose()
       drawRoad()
@@ -173,17 +180,13 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       // Two cars in the same place flicker.
       ghostModel.object.visible = Math.hypot(at.x - car.x, at.z - car.z) > 1.5
     }
-    show(car, dt)
+    show(car, model.object, dt)
   }
 
   function drawPractice(now: number, dt: number) {
     practiceNow = practice?.at(now) ?? null
     if (!practiceNow) return draw(1, dt)
-    while (practiceModels.length < OWN_CARS) {
-      const m = createCarModel(carById(choice.car), AI_COLOUR)
-      practiceModels.push(m)
-      stage.scene.add(m.object)
-    }
+    while (practiceModels.length < OWN_CARS) practiceModels.push(newModel(AI_COLOUR))
     model.object.visible = ghostModel.object.visible = false
     practiceNow.cars.forEach((car, i) => {
       practiceModels[i].update(car, car.u, dt)
@@ -192,11 +195,11 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     if (practiceNow.jumped) chase.snap()
     const car = practiceNow.cars[practiceNow.follow]
     // At 16x the camera has to turn 16 times as fast as well.
-    show({ ...car, u: Math.min(car.u, 20) }, dt * Math.max(1, car.u / 20))
+    show({ ...car, u: Math.min(car.u, 20) }, practiceModels[practiceNow.follow].object, dt * Math.max(1, car.u / 20))
   }
 
   /** Points the camera at a car and draws the picture. */
-  function show(car: CarState, dt: number) {
+  function show(car: CarState, object: THREE.Object3D, dt: number) {
     carAt.set(car.x, car.y, car.z)
     const view = chase.update(car, drive.ground.height, dt, reducedMotion.matches)
     stage.camera.position.copy(view.position)
@@ -207,7 +210,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       stage.camera.fov = view.fov
       stage.camera.updateProjectionMatrix()
     }
-    world.update(carAt)
+    world.update(object, dt)
     stage.follow(carAt)
     stage.render()
   }

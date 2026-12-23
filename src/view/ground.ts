@@ -158,7 +158,7 @@ function roadChunks(route: Route, look: Look): { mesh: THREE.Mesh; centre: THREE
   const edge = paved(route), width = (edge + 1.8) * 2, map = roadTexture(look.road, width, look.land.verge)
   // A wet road is darker and reflects the sky.
   const material = look.wet
-    ? new THREE.MeshStandardMaterial({ map, color: 0x8b8f94, roughness: 0.32, metalness: 0.05 })
+    ? new THREE.MeshStandardMaterial(look.road === 'dirt' ? { map, color: 0xc4bdb4, roughness: 0.6 } : { map, color: 0x9ea3a8, roughness: 0.32 })
     : new THREE.MeshLambertMaterial({ map })
   const per = ROAD_CHUNK / route.ds, last = drawnStations(route) - 1, chunks = []
   for (let from = 0; from < last; from += per) {

@@ -170,7 +170,7 @@ function createSky() {
         if (stars > 0.0) {
           // One star in some of the cells of a grid, and a moon where the light comes from.
           vec2 grid = d.xz / (y + 0.35) * 70.0, cell = floor(grid);
-          float lit = step(0.93, hash(cell)) * smoothstep(0.35, 0.0, length(fract(grid) - 0.5));
+          float lit = step(0.965, hash(cell)) * smoothstep(0.35, 0.0, length(fract(grid) - 0.5));
           col += vec3(0.8, 0.88, 1.0) * lit * hash(cell + 7.0) * smoothstep(0.03, 0.25, y);
           col += vec3(0.95, 0.97, 1.0) * smoothstep(0.9993, 0.9996, s) * 1.6;
           col += vec3(0.5, 0.62, 0.9) * pow(s, 60.0) * 0.12;

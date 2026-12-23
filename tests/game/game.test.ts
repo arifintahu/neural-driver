@@ -28,7 +28,7 @@ vi.mock('../../src/view/carModel', async original => ({
   createCarModel: () => {
     drawing.models++
     return {
-      object: new THREE.Group(), update() {}, dispose() { drawing.models-- }, setColour(c: string) { drawing.colours.push(c) }
+      object: new THREE.Group(), update() {}, dispose() { drawing.models-- }, setLamps() {}, setColour(c: string) { drawing.colours.push(c) }
     }
   }
 }))

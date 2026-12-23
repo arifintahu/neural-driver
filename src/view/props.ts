@@ -27,14 +27,21 @@ export function createProps(scene: THREE.Scene, route: Route, ground: Ground, ob
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true })
   const steel = new THREE.MeshStandardMaterial({ color: 0xb9c0c5, metalness: 0.7, roughness: 0.45, side: THREE.DoubleSide })
 
+  /** What throws the headlights back. */
+  const shining = new THREE.MeshBasicMaterial({ vertexColors: true })
   // A circuit repeats its obstacles on every lap, on the same ground.
   const items = obstacles.items.filter(o => !route.lap || o.s < route.startS + route.lap)
-  const add = (kind: Obstacle['kind'], shape: () => THREE.BufferGeometry, size?: (o: Obstacle) => [number, number, number]) => {
+  const add = (kind: Obstacle['kind'], shape: () => THREE.BufferGeometry, size?: (o: Obstacle) => [number, number, number],
+    material: THREE.Material = solid) => {
     const some = items.filter(o => o.kind === kind)
-    if (some.length) group.add(instances(shape(), solid, some, size && (k => size(some[k]))))
+    if (some.length) group.add(instances(shape(), material, some, size && (k => size(some[k]))))
   }
   add('cone', cone)
   add('barrier', barrier)
+  if (look.lamps) {
+    add('cone', coneBand, undefined, shining)
+    add('barrier', barrierBands, undefined, shining)
+  }
   add('rock', () => boulder(look.road === 'snow'), o => [o.r, o.r, o.r])
   add('drift', snowdrift, o => [o.r, o.r, o.r])
   for (const lying of logs(items)) group.add(new THREE.Mesh(lying, solid))
@@ -51,7 +58,7 @@ export function createProps(scene: THREE.Scene, route: Route, ground: Ground, ob
   }
 
   if (look.road === 'circuit') group.add(...trackside(route, ground, solid))
-  if (look.road === 'snow') group.add(markerPoles(route, ground, solid))
+  if (look.road === 'snow') group.add(...markerPoles(route, ground, solid, look.lamps ? shining : null))
   group.add(startLine(route), gantry(route, height, solid))
   group.traverse(o => { if (o instanceof THREE.Mesh && o.material === solid) o.castShadow = o.receiveShadow = true })
 
@@ -62,6 +69,7 @@ export function createProps(scene: THREE.Scene, route: Route, ground: Ground, ob
     dispose() {
       scene.remove(group)
       disposeTree(group)
+      for (const m of [solid, steel, shining]) m.dispose()
     }
   }
 }
@@ -77,6 +85,12 @@ function cone(): THREE.BufferGeometry {
     ring(0.03, 0.07, 0.2, 0.745, 0xf0531c)
   ])
 }
+
+const coneBand = () => coloured(new THREE.CylinderGeometry(0.108, 0.148, 0.17, 14, 1, true).translate(0, 0.395, 0), 0xe6ecf2)
+
+const barrierBands = () => mergeGeometries([0, 2, 4].flatMap(k => [
+  box(0.19, 0.28, 0.07, -0.5 + k * 0.2, 0.98, 0, 0xc4351f), box(0.19, 0.28, 0.07, -0.3 + k * 0.2, 0.98, 0, 0xe6ecf2)
+]))
 
 function barrier(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
