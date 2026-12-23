@@ -120,10 +120,9 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 .screen {
   position: fixed; inset: 0; padding: 40px; overflow: auto;
   display: grid; grid-template: auto minmax(min-content, 1fr) auto / 1fr auto; gap: 24px;
-  /* Haze behind the heading, so it stays readable in front of trees. */
-  background: linear-gradient(rgb(230 236 240 / 0.85), rgb(230 236 240 / 0.6) 170px, transparent 300px);
 }
-.screen > header { grid-area: 1 / 1; }
+/* A plate behind the heading, so it stays readable at night too. */
+.screen > header { grid-area: 1 / 1; place-self: start; padding: 16px 28px 20px; border-radius: 14px; background: rgb(230 236 240 / 0.92); }
 .screen > section { grid-area: 3 / 1 / auto / span 2; display: flex; align-items: center; justify-content: space-between; gap: 40px; }
 .lead { font-size: 22px; margin-top: 8px; }
 .panel-main { display: grid; gap: 20px; }
