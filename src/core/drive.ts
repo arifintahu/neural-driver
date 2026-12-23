@@ -52,15 +52,25 @@ const OFF_ROUTE = 6
 const TIP_TIME = 0.3
 const NO_INPUT: Input = { steer: 0, throttle: 0, brake: 0, handbrake: 0 }
 
+type Road = Pick<Drive, 'route' | 'ground' | 'obstacles'>
+
 export function createDrive(spec: RouteSpec, carSpec: CarSpec, help: boolean): Drive {
-  const route = buildRoute(spec), ground = createGround(route)
-  const car = createCar(pointAt(route, route.startS, START_OFFSET))
-  const place = locate(route, car.x, car.z, -1)
+  const route = buildRoute(spec)
+  return driveOn({ route, ground: createGround(route), obstacles: placeObstacles(route) }, carSpec, help)
+}
+
+/** A new drive on a road that exists already, because building one is slow. */
+export function driveOn(
+  { route, ground, obstacles }: Road, carSpec: CarSpec, help: boolean,
+  s = route.startS, offset = START_OFFSET, turned = 0
+): Drive {
+  const at = pointAt(route, s, offset), car = createCar({ ...at, heading: at.heading + turned })
+  const place = locate(route, car.x, car.z, Math.round(s / route.ds))
   followGround(car, carSpec, (x, z) => ground.height(x, z, place.i))
   return {
-    route, ground, obstacles: placeObstacles(route), spec: carSpec, car, prev: { ...car }, place,
+    route, ground, obstacles, spec: carSpec, car, prev: { ...car }, place,
     status: 'waiting', time: 0, penalty: 0, events: [], sections: [], steps: 0, stepsOnRoad: 0,
-    wrongWay: false, wrongFor: 0, roadS: route.startS, help, input: { ...NO_INPUT }, applied: { ...NO_INPUT }, swapped: false
+    wrongWay: false, wrongFor: 0, roadS: s, help, input: { ...NO_INPUT }, applied: { ...NO_INPUT }, swapped: false
   }
 }
 
