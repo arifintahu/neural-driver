@@ -2,9 +2,12 @@ import { expect, it } from 'vitest'
 import type { Exam } from '../../src/core/exam'
 import { rng } from '../../src/core/math'
 import { createStudent, type Student } from '../../src/core/student'
-import { practiceModel, setupLine, stoppedLine } from '../../src/ui/practiceModel'
+import type { Setup } from '../../src/core/practice'
+import { practiceModel as modelFor, setupLine, stoppedLine, type PracticeStage } from '../../src/ui/practiceModel'
 
-const blank = createStudent(rng(1), 'coast')
+const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const practiceModel = (s: Student, stage: PracticeStage) => modelFor(s, stage, setup)
+const blank: Student = { ...createStudent(rng(1), 'coast'), setup }
 const exam = (score: number, time?: number): Exam =>
   ({ score, finished: 0, obstaclesPassed: 0, full: time ? { finished: true, time, setbacks: 0 } : null })
 const student = (over: Partial<Student>): Student => ({ ...blank, drivesTaught: 1, ...over })
@@ -16,6 +19,15 @@ it('headline follows the latest score', () => {
   expect(practiceModel(at(1, 1, 200), 'driving').headline).toBe('Your AI finishes the road')
   expect(practiceModel(at(0.6, 1, 200), 'driving').headline).toBe('Your AI now gets 60% of the way')
   expect(practiceModel(blank, null).headline).toBe('Your AI is getting ready')
+})
+
+it('claims nothing about a car or weather that was not tested yet', () => {
+  const rain: Setup = { ...setup, weather: 'rain', car: 'track' }
+  for (const stage of [null, 'testing', 'driving', 'learning'] as const) {
+    expect(modelFor(at(1, 1, 200), stage, rain)).toMatchObject({ headline: 'Your AI is getting ready', best: null })
+    expect(modelFor(at(0.3, 0.9), stage, rain)).toMatchObject({ headline: 'Your AI is getting ready', best: null, clumsy: false })
+  }
+  expect(modelFor(at(1, 1, 200), 'copying', rain).headline).toBe('Your AI is watching your drive')
 })
 
 it('never rounds up to a finished road', () => {

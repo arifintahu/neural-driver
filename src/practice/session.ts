@@ -3,6 +3,7 @@
 import { DT, type Drive } from '../core/drive'
 import { rng } from '../core/math'
 import { OWN_CARS } from '../core/practice'
+import { hasTried } from '../core/student'
 import { createTraining } from '../core/training'
 import { CAR_NUMBERS, type FromWorker, type Speed, type Start } from './messages'
 
@@ -29,6 +30,8 @@ export function createSession(start: Start, post: (m: FromWorker) => void, now: 
 
   enter(start.teach ? 'copying' : 'testing')
   const training = createTraining(start.student, start.drives, start.own, start.setup, rng(start.seed))
+  // It was tested again just now, because the old result was for another car or weather.
+  if (start.student.bestExam && !hasTried(start.student, start.setup)) post({ kind: 'report', student: training.student(), copied: false })
 
   const shown: { d: Drive | null; attempt: number }[] = Array.from({ length: OWN_CARS }, () => ({ d: null, attempt: 0 }))
   function sendCars() {

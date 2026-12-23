@@ -1,4 +1,5 @@
-import { canFinish, type Milestone, type Student } from '../core/student'
+import type { Setup } from '../core/practice'
+import { canFinish, hasTried, type Milestone, type Student } from '../core/student'
 import type { Choice } from '../game/choice'
 import type { FromWorker } from '../practice/messages'
 import { percent } from './format'
@@ -19,12 +20,15 @@ export type PracticeModel = {
 const SHOWN_LESSONS = 16
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-export function practiceModel(s: Student, stage: PracticeStage): PracticeModel {
+/** `setup` is what it practises with now. */
+export function practiceModel(s: Student, stage: PracticeStage, setup: Setup): PracticeModel {
+  // Results with another car or weather say nothing about this one.
+  const tested = hasTried(s, setup)
   const bars = s.scores.map((score, i) => ({ lesson: s.lessons - s.scores.length + i + 1, score })).slice(-SHOWN_LESSONS)
   return {
-    headline: headline(s, stage),
-    best: best(s),
-    clumsy: s.latestScore !== null && s.latestScore < 0.5,
+    headline: headline(s, stage, tested),
+    best: tested ? best(s) : null,
+    clumsy: tested && s.latestScore !== null && s.latestScore < 0.5,
     bars,
     barsText: `Share of the way after each lesson. ${bars.map(b => `Lesson ${b.lesson}: ${Math.floor(b.score * 100)}%.`).join(' ')}`,
     learned: s.milestones
@@ -36,9 +40,9 @@ export function practiceModel(s: Student, stage: PracticeStage): PracticeModel {
 
 const finishesNow = (s: Student) => canFinish(s) && s.latestScore !== null && s.latestScore > 0.995
 
-function headline(s: Student, stage: PracticeStage): string {
+function headline(s: Student, stage: PracticeStage, tested: boolean): string {
   if (stage === 'copying') return 'Your AI is watching your drive'
-  if (s.latestScore === null) return 'Your AI is getting ready'
+  if (!tested || s.latestScore === null) return 'Your AI is getting ready'
   return finishesNow(s) ? 'Your AI finishes the road' : `Your AI now gets ${percent(s.latestScore)} of the way`
 }
 

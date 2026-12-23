@@ -11,6 +11,8 @@ import type { RouteSpec } from './route'
 import { afterCopy, afterLesson, retest, type Student } from './student'
 
 export type Training = {
+  /** The AI as it was last tested. */
+  student(): Student
   copy(timeIsUp: () => boolean): void
   /** Tests what was copied. */
   endCopy(): Student
@@ -46,6 +48,7 @@ export function createTraining(
   }
 
   return {
+    student: () => student,
     copy: timeIsUp => { copyDrives(nets, drives, rng, timeIsUp) },
     endCopy() {
       const w = weightsOf(nets)

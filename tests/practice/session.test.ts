@@ -55,6 +55,20 @@ it('without a new drive it goes straight to driving', () => {
   expect(reports()[0]).toMatchObject({ copied: false, student: { lessons: 1, drivesTaught: 0 } })
 }, 60000)
 
+it('reports at once how a tested AI does with another car or weather', () => {
+  const { setup } = start(), rain = { ...setup, weather: 'rain', car: 'track' } as const
+  const exam = { score: 1, finished: 5, obstaclesPassed: 3, full: { finished: true, time: 200, setbacks: 0 } }
+  const student = { ...createStudent(rng(1), 'coast'), setup, bestExam: exam, latestScore: 1 }
+  session(start({ student, setup: rain }))
+  expect(reports()).toHaveLength(1)
+  expect(reports()[0]).toMatchObject({ copied: false, student: { setup: rain, lessons: 0 } })
+  expect(reports()[0].student.latestScore).toBeLessThan(1)
+
+  sent = []
+  session(start({ student }))
+  expect(reports()).toHaveLength(0)
+})
+
 describe('speed', () => {
   /** One update is 1280 steps, so 25.6 s of driving. */
   const timeToLearning = (speed: Speed) => workUntil(session(start({ speed })), () => stages().includes('learning'))

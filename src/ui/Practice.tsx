@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { locate } from '../core/route'
+import { setupOf } from '../game/choice'
 import type { Coach } from '../game/coach'
 import type { Game } from '../game/game'
 import type { Speed } from '../practice/messages'
@@ -13,7 +14,8 @@ const BETWEEN_NEWS = 10_000
 type Props = { game: Game; coach: Coach; onWatch: () => void; onDrive: () => void; onRetry: () => void; onChangeRoute: () => void }
 
 export function Practice({ game, coach, onWatch, onDrive, onRetry, onChangeRoute }: Props) {
-  const { route } = game.drive(), student = coach.student(), model = practiceModel(student, coach.stage())
+  const { route } = game.drive(), student = coach.student()
+  const model = practiceModel(student, coach.stage(), setupOf(game.choice()))
   const title = useRef<HTMLHeadingElement>(null), news = useNews(model.headline)
   useEffect(() => title.current?.focus(), [])
 
