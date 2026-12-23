@@ -192,8 +192,10 @@ describe('one AI for each kind of road', () => {
 
   it('a file goes to its own type and selects nothing else', () => {
     const coach = make({ students: { coast: taught } }), snow = createStudent(rng(4), 'snow')
+    expect(coach.studentOf('snow')).toBeNull()
     coach.replace(snow)
     expect(coach.student()).toBe(taught)
+    expect([coach.studentOf('coast'), coach.studentOf('snow')]).toEqual([taught, snow])
     coach.select('snow')
     expect(coach.student()).toBe(snow)
   })

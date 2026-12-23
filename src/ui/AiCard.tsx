@@ -16,7 +16,7 @@ export function AiCard({ coach, line }: Props) {
   /** The AI that takes over when the player agrees. */
   const [next, setNext] = useState<Student | null>(null)
   const file = useRef<HTMLInputElement>(null), more = useRef<HTMLButtonElement>(null)
-  const readyMade = coach.readyMade()
+  const readyMade = coach.readyMade(), old = next && coach.studentOf(next.route)
 
   // The button is only back after the answer has been drawn.
   const answered = useRef(false)
@@ -25,9 +25,14 @@ export function AiCard({ coach, line }: Props) {
     answered.current = false
   }, [next])
 
+  const use = (student: Student) => {
+    coach.replace(student)
+    setMessage(`This is now your AI for the ${roadInText(student.route)}.`)
+  }
   const ask = (student: Student) => {
     setMessage('')
-    setNext(student)
+    if (coach.studentOf(student.route)) setNext(student)
+    else use(student)
   }
   const load = async (picked: File) => {
     const student = importAi(await picked.text().catch(() => ''))
@@ -35,10 +40,7 @@ export function AiCard({ coach, line }: Props) {
     else ask(student)
   }
   const answer = (replace: boolean) => {
-    if (replace) {
-      coach.replace(next!)
-      setMessage('Your AI was replaced.')
-    }
+    if (replace) use(next!)
     setNext(null)
     answered.current = true
   }
@@ -64,6 +66,7 @@ export function AiCard({ coach, line }: Props) {
         <div className="actions" role="group" aria-labelledby="replace">
           <p id="replace">This replaces your AI for the {roadInText(next.route)}. Save it to a file first if you want to keep it.</p>
           <button type="button" className="button small" autoFocus onClick={() => answer(false)}>Keep my AI</button>
+          {old && <button type="button" className="button small" onClick={() => save(old)}>Save the {roadInText(old.route)} AI</button>}
           <button type="button" className="button small" onClick={() => answer(true)}>Replace my AI</button>
         </div>
       )}

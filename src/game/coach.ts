@@ -83,6 +83,8 @@ export function createCoach({ loaded, storage, client, random = Math.random }: O
       changed()
     },
     student: () => student,
+    /** The AI for another kind of road, or null when there is none yet. */
+    studentOf: (t: RouteType): Student | null => students[t] ?? null,
     /** The AI that practised last, on any kind of road. */
     latest,
     stage: () => stage,
