@@ -104,3 +104,20 @@ it('shows the lap on a circuit only', () => {
   }
   expect([0, 1499, 1501, 3100, 4500, 4520].map(at)).toEqual(['Lap 1 of 3', 'Lap 1 of 3', 'Lap 2 of 3', 'Lap 3 of 3', 'Lap 3 of 3', 'Lap 3 of 3'])
 })
+
+it('says on which side to pass a slow car', () => {
+  const t = createDrive({ type: 'coast', seed: 3, weather: 'clear', obstacles: 'traffic' }, CROSSOVER, true)
+  t.status = 'driving'
+  const sides = new Set<string>()
+  for (const car of t.traffic) {
+    t.place = { ...t.place, s: car.s - 58 }
+    const side = car.lane > 0 ? 'left' : 'right'
+    sides.add(side)
+    expect(hudModel(t).notice).toEqual({ title: 'Slow car, 60 m', detail: `Pass on the ${side}` })
+  }
+  expect(sides.size).toBe(2)
+  t.place = { ...t.place, s: t.traffic[0].s - 125 }
+  expect(hudModel(t).notice).toBeNull()
+  t.place = { ...t.place, s: t.traffic[t.traffic.length - 1].s + 1 }
+  expect(hudModel(t).notice).toBeNull()
+})

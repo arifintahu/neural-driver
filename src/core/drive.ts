@@ -206,9 +206,10 @@ function touches(d: Drive, obstacles: Obstacle[], speed: number): boolean {
   return false
 }
 
-/** The next obstacle group, from 120 m before it until the car has passed it. */
-export function nextWarning(d: Drive): { kind: ObstacleGroup['kind']; distance: number } | null {
-  const g = d.obstacles.groups.find(g => g.toS > d.place.s)
-  if (!g || g.fromS - d.place.s > 120) return null
-  return { kind: g.kind, distance: Math.max(0, g.fromS - d.place.s) }
+/** The next obstacle group or slow car, from 120 m before it until the car has passed it. */
+export function nextWarning(d: Drive): { kind: ObstacleGroup['kind'] | 'car'; distance: number; keep: 'left' | 'right' } | null {
+  const { s } = d.place, g = d.obstacles.groups.find(g => g.toS > s)
+  if (g) return g.fromS - s > 120 ? null : { kind: g.kind, distance: Math.max(0, g.fromS - s), keep: 'left' }
+  const [slow] = d.traffic.filter(car => car.s > s && car.s - s <= 120).sort((a, b) => a.s - b.s)
+  return slow ? { kind: 'car', distance: slow.s - s, keep: slow.lane > 0 ? 'left' : 'right' } : null
 }

@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { rng } from '../../src/core/math'
 import { createNets, weightsOf } from '../../src/core/pilot'
+import { DEFAULT_SENSORS, type Sensors } from '../../src/core/sensors'
+import { createStudent, type Student } from '../../src/core/student'
 import type { Choice } from '../../src/game/choice'
 import { createGame, type Game } from '../../src/game/game'
 
@@ -33,7 +35,7 @@ vi.mock('../../src/view/carModel', async original => ({
   }
 }))
 
-const road: Choice = { car: 'crossover', route: { type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' } }
+const road: Choice = { car: 'crossover', route: { type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' }, sensors: DEFAULT_SENSORS }
 let win: EventTarget, page: EventTarget & { hidden: boolean }, canvas: EventTarget, game: Game
 let next: ((now: number) => void) | null, now: number
 
@@ -118,25 +120,26 @@ it('restarts and leaves with a fresh drive on the same road', () => {
   expect(drawing.worlds).toBe(1)
 })
 
-const weights = weightsOf(createNets(rng(1)))
+const weights = weightsOf(createNets(rng(1))), shipped: Student = { ...createStudent(rng(2), 'coast'), best: weights }
+const mine = { mine: weights, sensors: DEFAULT_SENSORS }
 const YOURS = '#f7a900', AIS = '#0a5bd3'
 
 it('races the ready-made driver until the AI can finish', () => {
   expect(game.rival()).toBeNull()
-  game.setDrivers({ mine: weights, mineCanFinish: false, readyMade: weights })
+  game.setDrivers({ ...mine, mineCanFinish: false, readyMade: shipped })
   game.start(road)
   expect(game.rival()).toBe('readyMade')
   expect(game.ghost()).not.toBeNull()
-  game.setDrivers({ mine: weights, mineCanFinish: true, readyMade: weights })
+  game.setDrivers({ ...mine, mineCanFinish: true, readyMade: shipped })
   game.restart()
   expect(game.rival()).toBe('mine')
-  game.setDrivers({ mine: weights, mineCanFinish: false, readyMade: null })
+  game.setDrivers({ ...mine, mineCanFinish: false, readyMade: null })
   game.restart()
   expect(game.rival()).toBeNull()
 })
 
 it('T swaps and changes the colour, but only while driving', () => {
-  game.setDrivers({ mine: weights, mineCanFinish: true, readyMade: null })
+  game.setDrivers({ ...mine, mineCanFinish: true, readyMade: null })
   game.start(road)
   press('KeyT')
   expect(game.pilot()).toBe('ai')
@@ -151,7 +154,7 @@ it('T swaps and changes the colour, but only while driving', () => {
 })
 
 it('watches the AI, and watches again on restart', () => {
-  game.setDrivers({ mine: weights, mineCanFinish: false, readyMade: null })
+  game.setDrivers({ ...mine, mineCanFinish: false, readyMade: null })
   game.watch(road)
   driveFor(50)
   expect(game.drive().steps).toBe(50)
@@ -167,7 +170,7 @@ it('practice goes on when the window loses focus', () => {
   win.dispatchEvent(new Event('blur'))
   expect(game.phase()).toBe('practice')
   const cars = new Float32Array(32).fill(1)
-  game.showPractice({ kind: 'cars', time: 0, cars })
+  game.showPractice({ kind: 'cars', time: 0, cars, slow: new Float32Array(48).fill(NaN) })
   frame()
   expect(game.practiceCars()).toHaveLength(4)
   game.start(road)
@@ -190,4 +193,25 @@ it('changing only the car keeps the world', () => {
   game.restart()
   expect(game.drive().spec.id).toBe('jeep')
   expect(game.choice().car).toBe('jeep')
+})
+
+it('the AI drives with the chosen sensors and the ready-made driver keeps its own', () => {
+  const none: Sensors = { lidar: false, camera: false, radar: false, close: false }
+  const after = (sensors: Sensors, own: Sensors) => {
+    const student: Student = { ...shipped, setup: { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: own } }
+    game.setDrivers({ mine: weights, sensors, mineCanFinish: false, readyMade: student })
+    game.watch(road)
+    driveFor(100)
+    const watched = { ...game.drive().car }
+    game.start(road)
+    driveFor(1)
+    press('ArrowUp')
+    driveFor(100)
+    return { watched, ghost: { ...game.ghost()!.car } }
+  }
+  const all = after(DEFAULT_SENSORS, DEFAULT_SENSORS), blind = after(none, DEFAULT_SENSORS), other = after(DEFAULT_SENSORS, none)
+  expect(blind.watched).not.toEqual(all.watched)
+  expect(blind.ghost).toEqual(all.ghost)
+  expect(other.watched).toEqual(all.watched)
+  expect(other.ghost).not.toEqual(all.ghost)
 })

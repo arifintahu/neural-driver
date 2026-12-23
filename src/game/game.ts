@@ -4,10 +4,11 @@ import * as THREE from 'three'
 import { carById } from '../core/cars'
 import type { Drive } from '../core/drive'
 import { createPilot, type Weights } from '../core/pilot'
-import { DEFAULT_SENSORS } from '../core/sensors'
 import { OWN_CARS } from '../core/practice'
 import type { Refusal, Taught } from '../core/recording'
 import { locate, type RouteSpec } from '../core/route'
+import { DEFAULT_SENSORS, type Sensors } from '../core/sensors'
+import type { Student } from '../core/student'
 import type { CarState } from '../core/vehicle'
 import type { FromWorker } from '../practice/messages'
 import { createCarModel, interpolateCar, type CarModel } from '../view/carModel'
@@ -23,7 +24,8 @@ import { createPracticeMotion, type PracticeMotion } from './practiceMotion'
 
 export type GamePhase = 'start' | 'driving' | 'paused' | 'finished' | 'practice' | 'graphicsLost'
 export type Rival = 'mine' | 'readyMade' | null
-export type Drivers = { mine: Weights; mineCanFinish: boolean; readyMade: Weights | null }
+/** `sensors` are for the player's AI. The ready-made driver has its own. */
+export type Drivers = { mine: Weights; sensors: Sensors; mineCanFinish: boolean; readyMade: Student | null }
 export type Game = {
   phase(): GamePhase
   drive(): Drive
@@ -279,9 +281,9 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       enter('driving')
     },
     setDrivers(d) {
-      mine = createPilot(d.mine, DEFAULT_SENSORS)
+      mine = createPilot(d.mine, d.sensors)
       mineCanFinish = d.mineCanFinish
-      readyMade = d.readyMade && createPilot(d.readyMade, DEFAULT_SENSORS)
+      readyMade = d.readyMade && createPilot(d.readyMade.best, d.readyMade.setup?.sensors ?? DEFAULT_SENSORS)
     },
     swap() {
       if (phase !== 'driving') return
@@ -302,7 +304,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       practice = createPracticeMotion((x, z) => locate(drive.route, x, z, -1).s)
       enter('practice')
     },
-    showPractice(m) { practice?.add(m.cars, m.time, performance.now()) },
+    showPractice(m) { practice?.add(m, performance.now()) },
     practiceCars: () => practiceNow?.cars ?? [],
     pause() { if (phase === 'driving') enter('paused') },
     resume() { if (phase === 'paused') enter('driving') },

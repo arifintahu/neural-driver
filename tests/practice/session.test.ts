@@ -123,3 +123,21 @@ it('sends the four cars on the player\'s road at most 30 times a second', () => 
   expect(cars()[0].cars).toHaveLength(32)
   expect(cars()[0].cars.every(Number.isFinite)).toBe(true)
 })
+
+it("sends the slow cars around each of the player's cars", () => {
+  const route = { ...recording.route, obstacles: 'traffic' as const }, slowAt = (over: Partial<Start>) => {
+    sent = []
+    workUntil(session(start(over)), () => sent.some(m => m.kind === 'cars'), 5)
+    const { cars, slow } = sent.find(m => m.kind === 'cars')!
+    expect(slow).toHaveLength(4 * 3 * 4)
+    return Array.from({ length: 4 }, (_, i) => Array.from({ length: 3 }, (_, k) => {
+      const [x, , z] = slow.subarray((i * 3 + k) * 4)
+      return Math.hypot(x - cars[i * 8], z - cars[i * 8 + 2])
+    }))
+  }
+  expect(slowAt({}).flat().every(Number.isNaN)).toBe(true)
+  for (const distances of slowAt({ own: route, setup: { ...start().setup, obstacles: 'traffic' } })) {
+    expect(distances[0]).toBeLessThan(400)
+    expect(distances.filter(Number.isFinite).length).toBeGreaterThan(1)
+  }
+}, 60000)

@@ -4,7 +4,7 @@
 import { isRecording, type Recording } from '../core/recording'
 import { ROUTE_TYPES, type RouteType } from '../core/route'
 import { readStudent, type Student } from '../core/student'
-import { bestKey, FIRST_CHOICE, isChoice, type Choice } from './choice'
+import { bestKey, FIRST_CHOICE, readChoice, type Choice } from './choice'
 
 /** The best sections, by `bestKey`. */
 export type BestTimes = Record<string, number[]>
@@ -81,7 +81,7 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
           lastTrained: ROUTE_TYPES.find(type => type === lastTrained) ?? null,
           drives: ((drives ?? []) as unknown[]).filter(isRecording),
           best: bestTimes(best),
-          choice: isChoice(choice) ? choice : null,
+          choice: readChoice(choice),
           help: help !== false,
           problem: damaged ? 'damaged' : 'none'
         }

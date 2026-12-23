@@ -24,9 +24,12 @@ export type ToWorker = Start | { kind: 'speed'; speed: Speed }
 /** Numbers per car in a `cars` message: x, y, z, heading, pitch, roll, steering, and which attempt it is. */
 export const CAR_NUMBERS = 8
 
+/** Of each car, the nearest slow cars are sent. Numbers per slow car: x, y, z and heading, or NaN when there is none. */
+export const SLOW_CARS = 3, SLOW_NUMBERS = 4
+
 export type FromWorker =
   | { kind: 'stage'; stage: 'copying' | 'testing' | 'driving' | 'learning' }
   /** The cars on the player's road. `time` is in ms. */
-  | { kind: 'cars'; time: number; cars: Float32Array }
+  | { kind: 'cars'; time: number; cars: Float32Array; slow: Float32Array }
   | { kind: 'report'; student: Student; copied: boolean }
   | { kind: 'failed'; message: string }

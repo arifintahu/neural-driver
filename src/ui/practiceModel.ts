@@ -75,7 +75,7 @@ export const stoppedLine = (s: Student) => s.lessons === 0
   ? 'Practice stopped before the first lesson was over.'
   : `Practice stopped. Your AI keeps what it learned up to lesson ${s.lessons}.`
 
-export function setupLine({ car, route: { type, weather, obstacles } }: Choice): string {
+export function setupLine({ car, route: { type, weather, obstacles } }: Omit<Choice, 'sensors'>): string {
   const sky = weather === 'clear' ? 'clear weather' : weatherName(type, weather).toLowerCase()
   const met = { none: 'no obstacles', some: 'some obstacles', lots: 'lots of obstacles', traffic: 'slow cars' }[obstacles]
   return `${ROUTE_NAMES[type]}, ${carInText(car)}, ${sky}, ${met}`

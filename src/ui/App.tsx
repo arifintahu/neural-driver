@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import type { CarId } from '../core/cars'
 import { totalTime, type Drive } from '../core/drive'
 import type { RouteSpec } from '../core/route'
-import { bestKey, FIRST_CHOICE, type Choice } from '../game/choice'
+import { bestKey, FIRST_CHOICE, withRoute, type Choice } from '../game/choice'
 import { createCoach, type Coach } from '../game/coach'
 import { createGame, type Drivers, type Game } from '../game/game'
 import { loadReadyMade } from '../game/readyMade'
@@ -128,7 +128,7 @@ export function App() {
       pick({ ...choice, car })
       game.show({ ...game.choice(), car })
     }
-    const pickRoute = (part: Partial<RouteSpec>) => pick({ ...choice, route: { ...choice.route, ...part } })
+    const pickRoute = (part: Partial<RouteSpec>) => pick(withRoute(choice, part))
     /** Building a road stops the page for a moment, so the message has to be on the screen before that. */
     const begin = (run: (c: Choice) => void, c = choice) => {
       setBuilding(true)

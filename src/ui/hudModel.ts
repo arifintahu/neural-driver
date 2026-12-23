@@ -35,8 +35,8 @@ export function hudModel(d: Drive, aiStuck = false): HudModel {
 
 export const isCleanSoFar = (d: Drive) => !d.swapped && d.penalty === 0 && d.stepsOnRoad >= 0.98 * d.steps
 
-const AHEAD: Record<ObstacleGroup['kind'], string> = {
-  cones: 'Cones', roadworks: 'Roadworks', rocks: 'Rocks', log: 'Fallen log', drift: 'Snowdrift'
+const AHEAD: Record<ObstacleGroup['kind'] | 'car', string> = {
+  cones: 'Cones', roadworks: 'Roadworks', rocks: 'Rocks', log: 'Fallen log', drift: 'Snowdrift', car: 'Slow car'
 }
 
 function notice(d: Drive): Notice | null {
@@ -49,5 +49,5 @@ function notice(d: Drive): Notice | null {
   const ahead = nextWarning(d)
   if (!ahead) return null
   const name = AHEAD[ahead.kind], metres = Math.round(ahead.distance / 10) * 10
-  return { title: metres > 0 ? `${name}, ${metres} m` : name, detail: 'Keep left' }
+  return { title: metres > 0 ? `${name}, ${metres} m` : name, detail: ahead.kind === 'car' ? `Pass on the ${ahead.keep}` : `Keep ${ahead.keep}` }
 }

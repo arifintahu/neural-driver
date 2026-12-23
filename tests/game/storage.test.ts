@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rng } from '../../src/core/math'
 import type { Recording } from '../../src/core/recording'
 import type { RouteType } from '../../src/core/route'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 import { createStudent } from '../../src/core/student'
 import { bestKey, type Choice } from '../../src/game/choice'
 import { openStorage } from '../../src/game/storage'
@@ -10,7 +11,7 @@ import { openStorage } from '../../src/game/storage'
 let factory: IDBFactory
 beforeEach(() => { factory = new IDBFactory() })
 const student = createStudent(rng(1), 'coast'), snow = createStudent(rng(2), 'snow')
-const choice: Choice = { car: 'suv', route: { type: 'snow', seed: 12, weather: 'fog', obstacles: 'lots' } }
+const choice: Choice = { car: 'suv', route: { type: 'snow', seed: 12, weather: 'fog', obstacles: 'lots' }, sensors: { ...DEFAULT_SENSORS, close: true } }
 const on = (seed: number) => bestKey({ car: 'crossover', route: { type: 'coast', seed, weather: 'clear', obstacles: 'some' } })
 
 const drive = (seed: number, type: RouteType = 'coast'): Recording => ({
