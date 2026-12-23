@@ -12,12 +12,14 @@ export type Loaded = {
   drives: Recording[]
   best: BestTimes
   help: boolean
-  problem: 'none' | 'unavailable' | 'damaged'
+  problem: 'none' | 'unavailable' | 'damaged' | 'otherTab'
 }
-/** The save functions return false when it could not be saved. */
+/** `otherTab`: another tab has saved a newer AI, so this one was not saved. */
+export type Saved = 'saved' | 'failed' | 'otherTab'
+/** The other save functions return false when it could not be saved. */
 export type Storage = {
   load(): Promise<Loaded>
-  saveStudent(s: Student): Promise<boolean>
+  saveStudent(s: Student): Promise<Saved>
   addDrive(r: Recording): Promise<boolean>
   saveBest(best: BestTimes): Promise<boolean>
   saveHelp(on: boolean): Promise<boolean>
@@ -41,14 +43,22 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
     })
   const saved = (work: Promise<unknown>) => work.then(() => true, () => false)
   const put = (key: string, value: unknown) => saved(run('values', 'readwrite', s => { s.put(value, key) }))
+  /** How often the AI had been saved when this tab last read or saved it. */
+  let seen = 0
+  /** False when there may be an AI that could not be read. It must not be overwritten. */
+  let readable = true
   const get = (key: string) => run<unknown>('values', 'readonly', s => s.get(key))
 
   return {
     async load() {
       try {
-        const [student, best, help, drives] = await Promise.all([
-          get('student'), get('best'), get('help'), run<unknown[]>('drives', 'readonly', s => s.getAll())
+        // The number comes first: if another tab saves in between, this tab notices when it saves.
+        const [revision, student, best, help, drives] = await Promise.all([
+          get('revision'), get('student'), get('best').catch(() => null), get('help').catch(() => null),
+          run<unknown[]>('drives', 'readonly', s => s.getAll()).catch(() => [])
         ])
+        seen = Number(revision ?? 0)
+        readable = true
         const usable = student === undefined || isStudent(student)
         return {
           student: isStudent(student) ? student : null,
@@ -58,11 +68,34 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
           problem: usable ? 'none' : 'damaged'
         }
       } catch {
+        readable = false
         return { ...EMPTY, problem: 'unavailable' }
       }
     },
-    saveStudent: s => put('student', s),
-    saveBest: best => put('best', best),
+    async saveStudent(student) {
+      if (!readable) return 'failed'
+      const before = seen
+      let newer = false
+      const done = await saved(run('values', 'readwrite', s => {
+        const revision = s.get('revision')
+        revision.onsuccess = () => {
+          newer = (revision.result ?? 0) !== seen
+          if (newer) return
+          try {
+            s.put(student, 'student')
+            s.put(++seen, 'revision')
+          } catch {
+            s.transaction.abort()
+          }
+        }
+      }))
+      if (!done) seen = before
+      return !done ? 'failed' : newer ? 'otherTab' : 'saved'
+    },
+    saveBest: best => saved(run('values', 'readwrite', s => {
+      const stored = s.get('best')
+      stored.onsuccess = () => { s.put(faster(bestTimes(stored.result), best), 'best') }
+    })),
     saveHelp: on => put('help', on),
     addDrive: r => saved(run('drives', 'readwrite', s => {
       s.add(r)
@@ -93,6 +126,13 @@ function open(factory: IDBFactory | undefined): Promise<IDBDatabase> {
       fail(request.error)
     }
   })
+}
+
+/** Another tab may have saved times as well, so the faster one stays. */
+function faster(a: BestTimes, b: BestTimes): BestTimes {
+  const all = { ...a }
+  for (const [seed, list] of Object.entries(b)) if (!(all[+seed]?.[3] < list[3])) all[+seed] = list
+  return all
 }
 
 function bestTimes(x: unknown): BestTimes {

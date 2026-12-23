@@ -1,5 +1,5 @@
-import { IDBFactory } from 'fake-indexeddb'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rng } from '../../src/core/math'
 import type { Recording } from '../../src/core/recording'
 import { createStudent } from '../../src/core/student'
@@ -34,7 +34,7 @@ it('has nothing to load the first time', async () => {
 
 it('a reload keeps the AI, drives, best times and help', async () => {
   const before = await openStorage(factory)
-  expect(await before.saveStudent(student)).toBe(true)
+  expect(await before.saveStudent(student)).toBe('saved')
   expect(await before.addDrive(drive(1))).toBe(true)
   expect(await before.saveBest({ 3: [10, 20, 30, 40] })).toBe(true)
   expect(await before.saveHelp(false)).toBe(true)
@@ -77,7 +77,7 @@ it('works without IndexedDB', async () => {
   const blocked = { open() { throw new Error('blocked') } } as unknown as IDBFactory
   for (const f of [blocked, undefined]) {
     const storage = await openStorage(f)
-    expect(await storage.saveStudent(student)).toBe(false)
+    expect(await storage.saveStudent(student)).toBe('failed')
     expect(await storage.addDrive(drive(1))).toBe(false)
     expect(await storage.load()).toMatchObject({ student: null, drives: [], problem: 'unavailable' })
   }
@@ -94,6 +94,48 @@ it('does not wait for ever for a browser that never answers', async () => {
 it('a failed write returns false', async () => {
   const storage = await openStorage(factory)
   // A function cannot be stored, which fails like a full disk does.
-  expect(await storage.saveStudent({ ...student, lessons: (() => 1) as never })).toBe(false)
-  expect(await storage.saveStudent(student)).toBe(true)
+  expect(await storage.saveStudent({ ...student, lessons: (() => 1) as never })).toBe('failed')
+  expect(await storage.saveStudent(student)).toBe('saved')
+})
+
+it('an older tab does not overwrite the AI of a newer one', async () => {
+  const older = await openStorage(factory), newer = await openStorage(factory)
+  for (const tab of [older, newer]) await tab.load()
+  const trained = { ...student, lessons: 50 }
+  expect(await Promise.all([newer.saveStudent({ ...student, lessons: 49 }), newer.saveStudent(trained)])).toEqual(['saved', 'saved'])
+  expect(await older.saveStudent({ ...student, lessons: 2 })).toBe('otherTab')
+  const reloaded = await openStorage(factory)
+  expect((await reloaded.load()).student!.lessons).toBe(50)
+  expect(await reloaded.saveStudent({ ...student, lessons: 51 })).toBe('saved')
+})
+
+it('two tabs keep the faster time on each road', async () => {
+  const a = await openStorage(factory), b = await openStorage(factory)
+  await a.saveBest({ 1: [1, 2, 3, 40], 2: [1, 2, 3, 40] })
+  await b.saveBest({ 1: [1, 2, 3, 50], 2: [1, 2, 3, 30], 3: [1, 2, 3, 60] })
+  expect((await a.load()).best).toEqual({ 1: [1, 2, 3, 40], 2: [1, 2, 3, 30], 3: [1, 2, 3, 60] })
+})
+
+describe('when reading fails', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('unreadable drives do not cost the AI', async () => {
+    await (await openStorage(factory)).saveStudent(student)
+    const storage = await openStorage(factory)
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => { throw new Error('broken') })
+    expect(await storage.load()).toMatchObject({ student, drives: [], problem: 'none' })
+  })
+
+  it('an AI that could not be read is not overwritten', async () => {
+    await (await openStorage(factory)).saveStudent({ ...student, lessons: 50 })
+    const storage = await openStorage(factory), get = IDBObjectStore.prototype.get
+    vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+      if (key === 'student') throw new Error('broken')
+      return get.call(this, key)
+    })
+    expect(await storage.load()).toMatchObject({ student: null, problem: 'unavailable' })
+    vi.restoreAllMocks()
+    expect(await storage.saveStudent(student)).toBe('failed')
+    expect((await (await openStorage(factory)).load()).student!.lessons).toBe(50)
+  })
 })

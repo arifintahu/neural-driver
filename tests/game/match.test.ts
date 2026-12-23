@@ -70,6 +70,27 @@ describe('swapping', () => {
     expect(m.drive.car.u).toBeGreaterThan(u * 0.8)
   })
 
+  it('the AI gets its own setbacks and time, also when the player used up many', () => {
+    const m = make()
+    for (let k = 0; k < 11; k++) {
+      run(m, 20)
+      m.reset()
+    }
+    m.drive.time = 480
+    m.swap()
+    expect(m.over()).toBe(false)
+    run(m, 20000, none)
+    expect(m.drive.status).toBe('finished')
+
+    const failing = make({ mine: still })
+    run(failing, 100)
+    failing.reset()
+    failing.swap()
+    run(failing, 20000, none)
+    expect(failing.over()).toBe(true)
+    expect(failing.drive.events).toHaveLength(12)
+  })
+
   it('does not jerk the steering when the player takes the wheel', () => {
     const m = make({ mine: () => ({ steer: 0.5, throttle: 0.2, brake: 0, handbrake: 0 }), help: false })
     m.swap()

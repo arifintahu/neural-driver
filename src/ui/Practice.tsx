@@ -4,6 +4,7 @@ import type { Coach } from '../game/coach'
 import type { Game } from '../game/game'
 import type { Speed } from '../practice/messages'
 import { practiceModel, setupLine, stoppedLine, type PracticeModel } from './practiceModel'
+import { Problem } from './Problem'
 import { RouteMap } from './RouteMap'
 
 const SPEEDS: Speed[] = [1, 4, 16]
@@ -20,6 +21,7 @@ export function Practice({ game, coach, onWatch, onDrive, onRetry }: Props) {
     <main className="practice">
       <section className="panel progress">
         <h1 ref={title} tabIndex={-1}>{model.headline}</h1>
+        {coach.problem() !== 'damaged' && <Problem problem={coach.problem()} />}
         {model.best && <p>{model.best}</p>}
         {model.clumsy && <p>Clumsy driving is normal at this point.</p>}
         <p className="how">Eight copies practise at once. Four are on this road and four on others. After each lesson, they all learn from what worked.</p>

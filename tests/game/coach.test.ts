@@ -15,11 +15,12 @@ const taught: Student = afterCopy(blank, blank.latest, { score: 0.4, finished: 0
 const empty: Loaded = { student: null, drives: [], best: {}, help: true, problem: 'none' }
 
 let starts: Start[], stops: number, saved: { students: Student[]; drives: Recording[] }, canSave: boolean
+let studentSaving: 'saved' | 'failed' | 'otherTab'
 let tell: (m: FromWorker) => void
 const make = (loaded: Partial<Loaded> = {}): Coach => createCoach({
   loaded: { ...empty, ...loaded },
   storage: {
-    saveStudent: async s => { saved.students.push(s); return canSave },
+    saveStudent: async s => { saved.students.push(s); return studentSaving },
     addDrive: async r => { saved.drives.push(r); return canSave }
   },
   client: {
@@ -35,6 +36,7 @@ beforeEach(() => {
   stops = 0
   saved = { students: [], drives: [] }
   canSave = true
+  studentSaving = 'saved'
 })
 
 it('saves a taught drive and copies it first', () => {
@@ -133,4 +135,12 @@ it('hands out who drives', () => {
   expect(coach.drivers()).toEqual({ mine: taught.best, mineCanFinish: false, readyMade: null })
   coach.setReadyMade({ student: blank } as ReadyMade)
   expect(coach.drivers().readyMade).toBe(blank.best)
+})
+
+it('says when another tab has a newer AI', async () => {
+  studentSaving = 'otherTab'
+  const coach = make({ student: taught })
+  coach.lostRace()
+  await settle()
+  expect(coach.problem()).toBe('otherTab')
 })

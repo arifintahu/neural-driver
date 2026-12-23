@@ -69,8 +69,9 @@ export function runFull(driver: Driver, spec: RouteSpec): FullRun {
 
 export const setbacks = (d: Drive) => d.events.filter(e => e.kind !== 'finish').length
 
-/** An AI that needs too long, or is put back too often, does not finish the road. */
-export const gaveUp = (d: Drive) => setbacks(d) > MOST_SETBACKS || totalTime(d) >= LONGEST_RUN
+/** An AI that needs too long, or is put back too often, does not finish the road. `since` is where it took the wheel. */
+export const gaveUp = (d: Drive, since = { setbacks: 0, time: 0 }) =>
+  setbacks(d) - since.setbacks > MOST_SETBACKS || totalTime(d) - since.time >= LONGEST_RUN
 
 /** Compares the score first, then whether the full road was finished, then the time. */
 export function isBetter(a: Exam, b: Exam): boolean {

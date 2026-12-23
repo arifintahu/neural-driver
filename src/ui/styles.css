@@ -68,7 +68,8 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 .chip.ai { background: var(--ai); color: #fff; }
 
 .ai-card { grid-area: 1 / 2 / span 2 / auto; align-self: start; display: grid; gap: 16px; width: 360px; padding: 36px 28px 24px; background: linear-gradient(var(--ai) 12px, #fff 12px); }
-.problem { width: fit-content; max-width: 60ch; margin-top: 16px; padding: 12px 20px; border-radius: 10px; background: #fff; }
+.problem { width: fit-content; max-width: 60ch; margin-top: 16px; padding: 12px 20px; border-radius: 10px; background: #fff; color: var(--ink); }
+.progress .problem { margin: 0; }
 
 .switch { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0; background: none; text-align: left; font-weight: 800; border-radius: 8px; }
 .switch small { display: block; font-size: 16px; font-weight: 600; }
@@ -174,7 +175,7 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 @media (max-height: 780px) and (min-width: 761px) {
   .ai-card { gap: 12px; padding-bottom: 16px; }
   .practice .how { display: none; }
-  .practice .map { grid-area: 2 / 1; place-self: end start; }
+  .practice .map { grid-area: 1 / 1 / span 2 / auto; place-self: end start; }
   .bars { height: 80px; }
 }
 

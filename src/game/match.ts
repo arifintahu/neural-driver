@@ -2,8 +2,8 @@
 
 import { CROSSOVER } from '../core/cars'
 import type { RawInput } from '../core/controls'
-import { createDrive, driveOn, resetCar, stepDrive, type Drive, type DriveEvent } from '../core/drive'
-import { gaveUp } from '../core/exam'
+import { createDrive, driveOn, resetCar, stepDrive, totalTime, type Drive, type DriveEvent } from '../core/drive'
+import { gaveUp, setbacks } from '../core/exam'
 import { createRace } from '../core/race'
 import { createRecorder, type Refusal, type Taught } from '../core/recording'
 import type { RouteSpec } from '../core/route'
@@ -49,6 +49,8 @@ export function createMatch(spec: RouteSpec, { help, mine, rival, watch }: Match
   /** Where the AI was put back since it took the wheel. */
   let failedAt: number[] = []
   let tookWheel = false
+  /** What the drive had cost when the AI took the wheel. */
+  let since = { setbacks: 0, time: 0 }
   let result: Taught | Refusal | null = null
   drive.swapped = watch
 
@@ -58,7 +60,7 @@ export function createMatch(spec: RouteSpec, { help, mine, rival, watch }: Match
     if (ghostStuck.step(ghost)) resetCar(ghost, 'reset')
   }
 
-  const over = () => drive.status === 'finished' || (pilot === 'ai' && gaveUp(drive))
+  const over = () => drive.status === 'finished' || (pilot === 'ai' && gaveUp(drive, since))
 
   return {
     drive, over,
@@ -93,6 +95,7 @@ export function createMatch(spec: RouteSpec, { help, mine, rival, watch }: Match
       drive.swapped = tookWheel = true
       // The keyboard steering goes on from what the car is doing now.
       drive.input = { ...drive.applied }
+      since = { setbacks: setbacks(drive), time: totalTime(drive) }
       ghost = null
       stuck = createStuckWatch()
       failedAt = []

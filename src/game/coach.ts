@@ -9,7 +9,7 @@ import type { PracticeClient } from '../practice/client'
 import type { FromWorker, Speed } from '../practice/messages'
 import type { Drivers } from './game'
 import type { ReadyMade } from './readyMade'
-import { KEPT_DRIVES, type Loaded, type Storage } from './storage'
+import { KEPT_DRIVES, type Loaded, type Saved, type Storage } from './storage'
 
 type Stage = Extract<FromWorker, { kind: 'stage' }>['stage']
 type Options = {
@@ -33,9 +33,12 @@ export function createCoach({ loaded, storage, client, random = Math.random }: O
   const listeners = new Set<() => void>()
   const changed = () => listeners.forEach(fn => fn())
 
-  const check = async (saving: Promise<boolean>) => {
-    if (await saving || problem === 'unavailable') return
-    problem = 'unavailable'
+  const check = async (saving: Promise<boolean | Saved>) => {
+    const result = await saving
+    if (result === true || result === 'saved') return
+    const next = result === 'otherTab' ? 'otherTab' : 'unavailable'
+    if (problem === next) return
+    problem = next
     changed()
   }
   const keep = (next: Student) => {
