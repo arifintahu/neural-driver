@@ -42,6 +42,8 @@ export type Drive = {
   input: Input
   /** What reached the car in the last step, driving help included. */
   applied: Input
+  /** The AI drove a part of it, or the player took over from the AI. */
+  swapped: boolean
 }
 
 const START_OFFSET = -2
@@ -58,14 +60,14 @@ export function createDrive(spec: RouteSpec, carSpec: CarSpec, help: boolean): D
   return {
     route, ground, obstacles: placeObstacles(route), spec: carSpec, car, prev: { ...car }, place,
     status: 'waiting', time: 0, penalty: 0, events: [], sections: [], steps: 0, stepsOnRoad: 0,
-    wrongWay: false, wrongFor: 0, roadS: route.startS, help, input: { ...NO_INPUT }, applied: { ...NO_INPUT }
+    wrongWay: false, wrongFor: 0, roadS: route.startS, help, input: { ...NO_INPUT }, applied: { ...NO_INPUT }, swapped: false
   }
 }
 
 export const totalTime = (d: Drive) => d.time + d.penalty
 
 export const isClean = (d: Drive) =>
-  d.status === 'finished' && d.penalty === 0 && d.stepsOnRoad >= 0.98 * d.steps
+  d.status === 'finished' && !d.swapped && d.penalty === 0 && d.stepsOnRoad >= 0.98 * d.steps
 
 /** Advances the drive by one step of DT. Takes key presses, or finished input from a driver. */
 export function stepDrive(d: Drive, raw: RawInput | Input): DriveEvent | null {
