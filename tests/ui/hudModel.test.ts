@@ -1,0 +1,73 @@
+import { beforeEach, expect, it } from 'vitest'
+import { CROSSOVER } from '../../src/core/cars'
+import { createDrive, resetCar, type Drive } from '../../src/core/drive'
+import { locate, pointAt } from '../../src/core/route'
+import { hudModel } from '../../src/ui/hudModel'
+
+let d: Drive
+beforeEach(() => {
+  d = createDrive({ type: 'coast', seed: 3, weather: 'clear', obstacles: 'some' }, CROSSOVER, true)
+  d.status = 'driving'
+})
+const moveTo = (s: number) => {
+  const p = pointAt(d.route, s, -2)
+  d.place = locate(d.route, p.x, p.z, -1)
+}
+const group = (kind: 'cones' | 'roadworks') => d.obstacles.groups.find(g => g.kind === kind)!
+
+it('shows whole km/h, never negative', () => {
+  d.car.u = 23.4
+  expect(hudModel(d).speed).toBe(84)
+  d.car.u = -0.2
+  expect(hudModel(d).speed).toBe(1)
+  d.car.u = -0.01
+  expect(Object.is(hudModel(d).speed, 0)).toBe(true)
+})
+
+it('shows progress between the start and the finish', () => {
+  expect(hudModel(d).progress).toBeCloseTo(0, 2)
+  moveTo((d.route.startS + d.route.finishS) / 2)
+  expect(hudModel(d).progress).toBeCloseTo(0.5, 2)
+  moveTo(d.route.length)
+  expect(hudModel(d).progress).toBe(1)
+})
+
+it('includes penalties in the time', () => {
+  d.time = 69.44
+  d.penalty = 3
+  expect(hudModel(d).time).toBe('1:12.4')
+})
+
+it('warns about roadworks and cones in steps of 10 m', () => {
+  moveTo(group('roadworks').fromS - 88)
+  expect(hudModel(d).notice).toEqual({ title: 'Roadworks, 90 m', detail: 'Keep left' })
+  moveTo(group('cones').fromS - 58)
+  expect(hudModel(d).notice).toEqual({ title: 'Cones, 60 m', detail: 'Keep left' })
+})
+
+it('drops the distance once the car is there', () => {
+  moveTo(group('roadworks').fromS + 5)
+  expect(hudModel(d).notice).toEqual({ title: 'Roadworks', detail: 'Keep left' })
+})
+
+it('puts the most urgent notice first', () => {
+  moveTo(group('roadworks').fromS - 88)
+  d.wrongWay = true
+  expect(hudModel(d).notice).toEqual({ title: 'Wrong way', detail: 'Turn around' })
+  d.time = 40
+  resetCar(d, 'crash')
+  d.wrongWay = true
+  expect(hudModel(d).notice).toEqual({ title: 'Back on the road', detail: '3 seconds added' })
+  d.time = 42.1
+  expect(hudModel(d).notice?.title).toBe('Wrong way')
+})
+
+it('is clean until a crash or too much grass', () => {
+  expect(hudModel(d).clean).toBe(true)
+  d.steps = 100
+  d.stepsOnRoad = 90
+  expect(hudModel(d).clean).toBe(false)
+  d.stepsOnRoad = 100
+  resetCar(d, 'reset')
+  expect(hudModel(d).clean).toBe(false)
+})

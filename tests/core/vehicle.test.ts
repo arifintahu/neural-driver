@@ -107,3 +107,15 @@ it('sits on sloping ground', () => {
   expect(c.roll).toBeCloseTo(0.1, 3)
   expect(c.y).toBeCloseTo(5, 3)
 })
+
+it('slides on flat tarmac but never falls over, however hard you steer', () => {
+  for (const kmh of [50, 80, 110, 150]) for (const every of [15, 30, 60, 1000]) {
+    const car = createCar({ x: 0, y: 0, z: 0, heading: 0 })
+    car.u = kmh / 3.6
+    for (let k = 0; k < 300; k++) {
+      const steer = Math.floor(k / every) % 2 ? -1 : 1
+      stepCar(car, CROSSOVER, { steer, throttle: 0.6, brake: 0, handbrake: 0 }, { mu: 0.95, loose: false, slope: 0 }, 0.02)
+      expect(car.tip, `${kmh} km/h, turning every ${every} steps`).toBeLessThan(0.1)
+    }
+  }
+})

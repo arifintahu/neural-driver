@@ -96,6 +96,8 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
     carAt.set(car.x, car.y, car.z)
     const view = chase.update(car, drive.ground.height, dt, reducedMotion.matches)
     stage.camera.position.copy(view.position)
+    // The start and results panels cover the bottom of the picture, so look lower to lift the car above them.
+    if (phase === 'start' || phase === 'finished') view.target.y -= 1.8
     stage.camera.lookAt(view.target)
     if (stage.camera.fov !== view.fov) {
       stage.camera.fov = view.fov

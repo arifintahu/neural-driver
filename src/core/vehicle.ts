@@ -64,10 +64,14 @@ export function stepCar(car: CarState, spec: CarSpec, input: Input, env: Env, dt
     brake = input.brake > 0 ? 0 : 0.3
   }
   car.steer = input.steer * spec.maxSteer
+  const sideSpeed = car.v
   for (let k = 0; k < SUBSTEPS; k++) integrate(car, spec, throttle, brake, input.handbrake, env, dt / SUBSTEPS)
   if (car.reversing) car.u = Math.max(car.u, -REVERSE_LIMIT)
 
-  const lean = Math.atan(Math.abs(car.u * car.r) / G) + Math.abs(car.roll)
+  // While sliding, part of the turning is only the side speed changing, so u * r alone is too much.
+  // The tyres can never push harder than their grip.
+  const sideways = Math.min(Math.abs((car.v - sideSpeed) / dt + car.u * car.r), env.mu * G)
+  const lean = Math.atan(sideways / G) + Math.abs(car.roll)
   car.tip = lean > spec.tipLimit ? car.tip + dt : 0
 }
 

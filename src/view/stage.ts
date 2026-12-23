@@ -17,6 +17,8 @@ export type Stage = {
 }
 
 const HORIZON = 0xc4dcea
+/** HORIZON as it appears on screen. Three.js adds fog after tone mapping, so it needs the finished colour. */
+const FOG = 0xcad4d9
 const ZENITH = 0x1f66b8
 const SUN = new THREE.Vector3(0.55, 0.62, -0.35).normalize()
 const SEA_WAVE = 14
@@ -30,7 +32,7 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality): Stage 
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(58, 1, 0.2, 2000)
-  const fog = new THREE.Fog(HORIZON, 100, 600)
+  const fog = new THREE.Fog(FOG, 100, 600)
   scene.fog = fog
 
   const sky = createSky()

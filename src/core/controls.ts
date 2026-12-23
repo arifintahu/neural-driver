@@ -33,6 +33,9 @@ export function safeSpeed(route: Route, s: number, cornering: number, braking: n
   return safe
 }
 
+/** Bend speed with help, in g. Low enough that tapping the keys keeps the car on the road. */
+const HELP_CORNERING = 0.4
+
 export function applyHelp(
   input: Input, car: CarState, spec: CarSpec, route: Route, place: Place, mu: number
 ): Input {
@@ -40,13 +43,14 @@ export function applyHelp(
   const wheelbase = spec.toFront + spec.toRear
 
   const limit = Math.min(1, (Math.atan(wheelbase * 0.9 * mu * G / (car.u * car.u)) + 0.04) / spec.maxSteer)
-  let steer = clamp(input.steer, -limit, limit)
+  // Scaled, not cut off: a cut-off wheel would not react for a moment after the key is let go.
+  let steer = input.steer * limit
   const slide = Math.atan2(car.v - spec.toRear * car.r, car.u)
   if (car.u > 5 && Math.abs(slide) > 0.08) {
     steer = clamp(steer + 0.6 * (slide - Math.sign(slide) * 0.08) / spec.maxSteer, -1, 1)
   }
 
-  const excess = car.u - 1.1 * safeSpeed(route, place.s, 0.6 * G, 5)
+  const excess = car.u - safeSpeed(route, place.s, HELP_CORNERING * G, 5)
   const brake = clamp(excess * 0.2, 0, 0.5)
   return {
     ...input, steer,
