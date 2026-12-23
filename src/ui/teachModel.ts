@@ -30,5 +30,5 @@ function example({ cutSeconds, cutFor }: Taught, clean: boolean): string {
   }
   return clean
     ? 'You didn\'t crash and stayed on the road, so it\'s a good example.'
-    : 'You didn\'t crash, but your AI will also copy the time you spent on the grass.'
+    : 'You didn\'t crash, but your AI will also copy the time you spent beside the road.'
 }

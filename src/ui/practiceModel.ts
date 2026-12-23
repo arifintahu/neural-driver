@@ -1,6 +1,8 @@
-import type { RouteSpec } from '../core/route'
 import { canFinish, type Milestone, type Student } from '../core/student'
+import type { Choice } from '../game/choice'
 import type { FromWorker } from '../practice/messages'
+import { percent } from './format'
+import { carInText, ROUTE_NAMES, weatherName } from './names'
 
 export type PracticeStage = Extract<FromWorker, { kind: 'stage' }>['stage'] | null
 export type PracticeModel = {
@@ -15,8 +17,6 @@ export type PracticeModel = {
 }
 
 const SHOWN_LESSONS = 16
-/** Only a finished full-length road counts as 100%. */
-const percent = (score: number) => `${Math.min(99, Math.round(score * 100))}%`
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export function practiceModel(s: Student, stage: PracticeStage): PracticeModel {
@@ -71,14 +71,8 @@ export const stoppedLine = (s: Student) => s.lessons === 0
   ? 'Practice stopped before the first lesson was over.'
   : `Practice stopped. Your AI keeps what it learned up to lesson ${s.lessons}.`
 
-export function setupLine(road: RouteSpec): string {
-  return `Coast road, crossover, clear weather, ${road.obstacles === 'none' ? 'no' : road.obstacles} obstacles`
-}
-
-/** One line about the AI for the start screen. */
-export function aiLine(s: Student): string {
-  if (!s.bestExam) return 'Your AI has not learned anything yet. Drive a road, then teach it.'
-  if (!canFinish(s)) return `Your AI gets ${percent(s.bestExam.score)} of the way.`
-  const seconds = Math.round(s.bestExam.full!.time)
-  return `Your AI finishes the road in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.`
+export function setupLine({ car, route: { type, weather, obstacles } }: Choice): string {
+  const sky = weather === 'clear' ? 'clear weather' : weatherName(type, weather).toLowerCase()
+  const many = { none: 'no', some: 'some', lots: 'lots of' }[obstacles]
+  return `${ROUTE_NAMES[type]}, ${carInText(car)}, ${sky}, ${many} obstacles`
 }

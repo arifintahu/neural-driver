@@ -4,6 +4,7 @@ import { clamp } from '../core/math'
 import { LAPS } from '../core/circuit'
 import type { RouteType } from '../core/route'
 import { formatTime } from './format'
+import { ROUTE_NAMES } from './names'
 
 export type Notice = { title: string; detail: string }
 export type HudModel = {
@@ -15,10 +16,6 @@ export type HudModel = {
   progress: number
   clean: boolean
   notice: Notice | null
-}
-
-export const ROUTE_NAMES: Record<RouteType, string> = {
-  coast: 'Coast road', circuit: 'Grand Prix circuit', forest: 'Forest trail', snow: 'Snow pass'
 }
 
 const PUT_BACK_FOR = 2

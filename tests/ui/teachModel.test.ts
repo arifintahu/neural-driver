@@ -11,8 +11,8 @@ it('invites to teach a clean drive', () => {
   })
 })
 
-it('warns about driving on the grass', () => {
-  expect(teachModel(taught(), false).text).toBe('You didn\'t crash, but your AI will also copy the time you spent on the grass.')
+it('warns about driving beside the road', () => {
+  expect(teachModel(taught(), false).text).toBe('You didn\'t crash, but your AI will also copy the time you spent beside the road.')
 })
 
 it('says what will be skipped', () => {

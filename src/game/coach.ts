@@ -28,11 +28,9 @@ export function createCoach({ loaded, storage, client, random = Math.random }: O
   let drives = loaded.drives, problem = loaded.problem
   let readyMade: ReadyMade | null = null
   let stage: Stage | null = null, failed = false, speed: Speed = 16
+  const latest = () => students[lastTrained ?? ROUTE_TYPES.find(t => students[t]?.bestExam) ?? type] ?? null
   /** A new kind of road starts from what the AI learned last on another one. */
-  function newStudent(): Student {
-    const from = lastTrained ?? ROUTE_TYPES.find(t => students[t]?.bestExam)
-    return createStudent(rng(seed()), type, from && students[from]?.best)
-  }
+  const newStudent = () => createStudent(rng(seed()), type, latest()?.best)
   /** The AI for `type`. It is only kept in `students` once it has learned something. */
   let student = students[type] ?? newStudent()
 
@@ -85,12 +83,14 @@ export function createCoach({ loaded, storage, client, random = Math.random }: O
       changed()
     },
     student: () => student,
+    /** The AI that practised last, on any kind of road. */
+    latest,
     stage: () => stage,
     failed: () => failed,
     problem: () => problem,
     speed: () => speed,
     readyMade: () => readyMade,
-    canPractise: () => ofType().length > 0,
+    canPractise: () => ofType().length > 0 || student.bestExam !== null,
     drivers: (c: Choice): Drivers => ({
       mine: student.best, mineCanFinish: student.bestExam?.full?.finished ?? false,
       readyMade: readyMadeFor(readyMade, c)?.student.best ?? null

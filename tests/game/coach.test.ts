@@ -85,8 +85,9 @@ it('only the newest 10 drives of a type are used', () => {
   expect(starts[0].drives[9]).toBe(last)
 })
 
-it('can practise only with a drive', () => {
+it('can practise with a drive or with an AI that has learned something', () => {
   expect(make().canPractise()).toBe(false)
+  expect(make({ students: { coast: taught } }).canPractise()).toBe(true)
   expect(make({ drives: [drive] }).canPractise()).toBe(true)
 })
 
@@ -207,4 +208,13 @@ describe('one AI for each kind of road', () => {
     coach.select('snow')
     expect(coach.drivers(onType('snow')).readyMade).toBeNull()
   })
+})
+
+it('knows which AI practised last', () => {
+  expect(make().latest()).toBeNull()
+  expect(make({ students: { coast: taught } }).latest()).toBe(taught)
+  const forest: Student = { ...taught, route: 'forest' }
+  const coach = make({ students: { coast: taught, forest }, lastTrained: 'forest' })
+  expect(coach.latest()).toBe(forest)
+  expect(coach.student()).toBe(taught)
 })
