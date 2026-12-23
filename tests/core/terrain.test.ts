@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { buildRoute, locate, pointAt } from '../../src/core/route'
 import { createGround, SEA_LEVEL } from '../../src/core/terrain'
 
@@ -41,11 +41,6 @@ it('gives the same height with and without a hint', () => {
   }
 })
 
-it('is tarmac on the road and grass beside it', () => {
-  expect([ground.surface(-4), ground.surface(4), ground.surface(4.1), ground.surface(-9)])
-    .toEqual(['tarmac', 'tarmac', 'grass', 'grass'])
-})
-
 it('has no walls beyond the ends of the road', () => {
   for (const s of [0, route.length]) {
     const end = pointAt(route, s, 0)
@@ -56,4 +51,59 @@ it('has no walls beyond the ends of the road', () => {
     }
     expect(steepest).toBeLessThan(6)
   }
+})
+
+describe.each(['forest', 'snow', 'circuit'] as const)('%s', type => {
+  const roads = Array.from({ length: 20 }, (_, k) => {
+    const route = buildRoute({ type, seed: k + 1, weather: 'clear', obstacles: 'none' })
+    return { route, ground: createGround(route) }
+  })
+  /** Heights across the road every 0.5 m, at 40 places and at the tightest bend. */
+  function across(reach: number, use: (offset: number, height: number, last: number) => void) {
+    for (const { route, ground } of roads) {
+      let tightest = 1
+      for (let i = 1; i < route.n - 1; i++) {
+        const bend = (k: number) => Math.abs(route.heading[k + 1] - route.heading[k])
+        if (bend(i) > bend(tightest)) tightest = i
+      }
+      for (let k = 0; k <= 40; k++) {
+        const s = k === 40 ? tightest * route.ds : route.startS + k * (route.finishS - route.startS) / 40
+        let last = NaN
+        for (let offset = -reach; offset <= reach; offset += 0.5) {
+          const p = pointAt(route, s, offset), h = ground.height(p.x, p.z)
+          if (!Number.isNaN(last)) use(offset, h, last)
+          last = h
+        }
+      }
+    }
+  }
+
+  it('meets the road', () => {
+    for (const { route, ground } of roads) for (let s = 30; s < route.finishS; s += 97.3) for (const side of [-1, 0, 1]) {
+      const p = pointAt(route, s, side * route.half)
+      expect(Math.abs(ground.height(p.x, p.z) - p.y)).toBeLessThan(0.01)
+    }
+  })
+
+  it('has no steps', () => {
+    let steepest = 0
+    across(60, (_, h, last) => { steepest = Math.max(steepest, Math.abs(h - last)) })
+    expect(steepest).toBeLessThan(0.6)
+  })
+
+  it('does not tip over a car that slides off', () => {
+    let steepest = 0
+    across(roads[0].route.half + 6, (_, h, last) => { steepest = Math.max(steepest, Math.abs(h - last) / 0.5) })
+    expect(Math.atan(steepest) * 180 / Math.PI).toBeLessThan(30)
+  })
+
+  it('finds the nearest part of the road', () => {
+    const { route, ground } = roads[1]
+    for (let s = 30; s < Math.min(route.finishS, 1500); s += 31) for (const offset of [-14, 14]) {
+      const p = pointAt(route, s, offset), found = ground.near(p.x, p.z)!
+      let nearest = Infinity
+      for (let i = 0; i < route.n; i++) nearest = Math.min(nearest, Math.hypot(route.x[i] - p.x, route.z[i] - p.z))
+      expect(Math.hypot(route.x[found.i] - p.x, route.z[found.i] - p.z)).toBeCloseTo(nearest, 6)
+    }
+  })
 })

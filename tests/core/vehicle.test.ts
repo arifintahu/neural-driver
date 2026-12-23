@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CROSSOVER } from '../../src/core/cars'
+import tarmacDrive from './fixtures/tarmac-drive.json'
 import { createCar, followGround, stepCar, type CarState, type Input } from '../../src/core/vehicle'
 
 const DT = 0.02
@@ -118,4 +119,29 @@ it('slides on flat tarmac but never falls over, however hard you steer', () => {
       expect(car.tip, `${kmh} km/h, turning every ${every} steps`).toBeLessThan(0.1)
     }
   }
+})
+
+describe('traction control', () => {
+  const snow = { mu: CROSSOVER.muLoose * 0.6, loose: true, slope: 0 }
+
+  it('full power on snow can still steer', () => {
+    const turning = (throttle: number) => Math.abs(run(car(10), 1, input({ steer: 0.5, throttle }), snow).r)
+    expect(turning(1)).toBeGreaterThan(0.6 * turning(0))
+  })
+
+  it('tarmac driving has not changed', () => {
+    const c = car()
+    for (let k = 0; k < 500; k++) {
+      const pull = k % 200 < 150
+      stepCar(c, CROSSOVER, { steer: Math.sin(k / 60) * 0.4, throttle: pull ? 1 : 0, brake: pull ? 0 : 0.8, handbrake: k > 450 ? 1 : 0 },
+        { mu: 0.95, loose: false, slope: 0.03 }, DT)
+    }
+    expect(c).toEqual(tarmacDrive)
+  })
+
+  it('the handbrake still slides on dirt', () => {
+    const dirt = { ...snow, mu: CROSSOVER.muLoose }
+    const slide = (handbrake: number) => Math.abs(run(car(14), 0.8, input({ steer: 0.6, handbrake }), dirt).v)
+    expect(slide(1)).toBeGreaterThan(2 * slide(0))
+  })
 })

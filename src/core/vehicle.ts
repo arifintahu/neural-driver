@@ -38,6 +38,8 @@ const REVERSE_AFTER = 0.3
 const REVERSE_LIMIT = 10 / 3.6
 const STANDSTILL = 0.3
 const SUBSTEPS = 2
+/** On loose ground drive and brakes use at most this share of the grip, so that some is left for steering. */
+const TRACTION_CONTROL = 0.7
 
 export function createCar(at: { x: number; y: number; z: number; heading: number }): CarState {
   return {
@@ -85,8 +87,10 @@ function integrate(
 
   const drive = throttle * Math.min(spec.engineForce, spec.power / Math.max(Math.abs(u), 1))
   const braking = brake * spec.brakeForce * Math.sign(u)
-  const fxFront = clamp(drive * 0.5 - braking * 0.6, -maxFront, maxFront)
-  const fxRear = clamp(drive * 0.5 - braking * 0.4 - handbrake * 0.9 * maxRear * Math.sign(u), -maxRear, maxRear)
+  const share = env.loose ? TRACTION_CONTROL : 1
+  const fxFront = clamp(drive * 0.5 - braking * 0.6, -maxFront * share, maxFront * share)
+  const pedals = drive * 0.5 - braking * 0.4, locked = handbrake * 0.9 * maxRear * Math.sign(u)
+  const fxRear = clamp((env.loose ? clamp(pedals, -maxRear * share, maxRear * share) : pedals) - locked, -maxRear, maxRear)
 
   // Each tyre has one grip budget: what drive and brakes use is not available for cornering.
   const sideFront = Math.sqrt(Math.max(0.05, 1 - (fxFront / maxFront) ** 2)) * maxFront
