@@ -45,3 +45,15 @@ it('is tarmac on the road and grass beside it', () => {
   expect([ground.surface(-4), ground.surface(4), ground.surface(4.1), ground.surface(-9)])
     .toEqual(['tarmac', 'tarmac', 'grass', 'grass'])
 })
+
+it('has no walls beyond the ends of the road', () => {
+  for (const s of [0, route.length]) {
+    const end = pointAt(route, s, 0)
+    let steepest = 0
+    for (let dx = -700; dx < 700; dx += 5) for (let dz = -700; dz < 700; dz += 5) {
+      const x = end.x + dx, z = end.z + dz, h = ground.height(x, z)
+      steepest = Math.max(steepest, Math.abs(ground.height(x + 5, z) - h), Math.abs(ground.height(x, z + 5) - h))
+    }
+    expect(steepest).toBeLessThan(6)
+  }
+})
