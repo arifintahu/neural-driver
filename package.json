@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:fast": "vitest run --exclude \"**/learning.test.ts\"",
     "check:learning": "vite-node scripts/check-learning.ts",
+    "train:driver": "vite-node scripts/train-driver.ts --",
     "test:watch": "vitest --exclude \"**/learning.test.ts\""
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@types/three": "^0.188.0",

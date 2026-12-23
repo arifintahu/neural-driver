@@ -1,0 +1,11 @@
+[
+  {
+    "route": "coast",
+    "version": 2,
+    "date": "2026-12-23",
+    "file": "coast.json",
+    "finishRate": 1,
+    "noCrashRate": 0.4,
+    "medianTime": 196.8
+  }
+]
