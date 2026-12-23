@@ -1,0 +1,56 @@
+// Turns key presses into gradual driving input, and helps keep the car on the road.
+
+import type { CarSpec } from './cars'
+import { clamp } from './math'
+import type { Place, Route } from './route'
+import { G, type CarState, type Input } from './vehicle'
+
+export type RawInput = { left: boolean; right: boolean; up: boolean; down: boolean; handbrake: boolean }
+
+const approach = (from: number, to: number, step: number) =>
+  Math.abs(to - from) <= step + 1e-9 ? to : from + Math.sign(to - from) * step
+
+export function smoothInput(prev: Input, raw: RawInput, dt: number): Input {
+  const steer = Number(raw.right) - Number(raw.left)
+  const pedal = (from: number, on: boolean) => approach(from, on ? 1 : 0, (on ? 5 : 8) * dt)
+  return {
+    steer: approach(prev.steer, steer, (steer === 0 ? 4 : 2.5) * dt),
+    throttle: pedal(prev.throttle, raw.up),
+    brake: pedal(prev.brake, raw.down),
+    handbrake: raw.handbrake ? 1 : 0
+  }
+}
+
+/** The highest speed from which the car can still slow down for every bend in the next `ahead` metres. */
+export function safeSpeed(route: Route, s: number, cornering: number, braking: number, ahead = 180): number {
+  const first = clamp(Math.floor(s / route.ds), 0, route.n - 2)
+  const last = Math.min(route.n - 2, first + Math.ceil(ahead / route.ds))
+  let safe = Infinity
+  for (let i = first; i <= last; i++) {
+    const bend = Math.abs(route.heading[i + 1] - route.heading[i]) / route.ds
+    if (bend > 1e-4) safe = Math.min(safe, Math.sqrt(cornering / bend + 2 * braking * (i - first) * route.ds))
+  }
+  return safe
+}
+
+export function applyHelp(
+  input: Input, car: CarState, spec: CarSpec, route: Route, place: Place, mu: number
+): Input {
+  if (input.handbrake > 0 || car.reversing || car.u < 1) return input
+  const wheelbase = spec.toFront + spec.toRear
+
+  const limit = Math.min(1, (Math.atan(wheelbase * 0.9 * mu * G / (car.u * car.u)) + 0.04) / spec.maxSteer)
+  let steer = clamp(input.steer, -limit, limit)
+  const slide = Math.atan2(car.v - spec.toRear * car.r, car.u)
+  if (car.u > 5 && Math.abs(slide) > 0.08) {
+    steer = clamp(steer + 0.6 * (slide - Math.sign(slide) * 0.08) / spec.maxSteer, -1, 1)
+  }
+
+  const excess = car.u - 1.1 * safeSpeed(route, place.s, 0.6 * G, 5)
+  const brake = clamp(excess * 0.2, 0, 0.5)
+  return {
+    ...input, steer,
+    brake: Math.max(input.brake, brake),
+    throttle: brake > 0 ? input.throttle * (1 - 2 * brake) : input.throttle
+  }
+}
