@@ -40,6 +40,8 @@ export type Drive = {
   help: boolean
   /** The player's input after smoothing, before driving help. */
   input: Input
+  /** What reached the car in the last step, driving help included. */
+  applied: Input
 }
 
 const START_OFFSET = -2
@@ -56,7 +58,7 @@ export function createDrive(spec: RouteSpec, carSpec: CarSpec, help: boolean): D
   return {
     route, ground, obstacles: placeObstacles(route), spec: carSpec, car, prev: { ...car }, place,
     status: 'waiting', time: 0, penalty: 0, events: [], sections: [], steps: 0, stepsOnRoad: 0,
-    wrongWay: false, wrongFor: 0, roadS: route.startS, help, input: { ...NO_INPUT }
+    wrongWay: false, wrongFor: 0, roadS: route.startS, help, input: { ...NO_INPUT }, applied: { ...NO_INPUT }
   }
 }
 
@@ -85,6 +87,7 @@ export function stepDrive(d: Drive, raw: RawInput | Input): DriveEvent | null {
     input = d.help ? applyHelp(d.input, car, spec, route, d.place, mu) : d.input
   }
 
+  d.applied = input
   stepCar(car, spec, input, { mu, loose: !onRoad, slope: Math.tan(car.pitch) }, DT)
   d.place = locate(route, car.x, car.z, d.place.i)
   followGround(car, spec, (x, z) => d.ground.height(x, z, d.place.i))
