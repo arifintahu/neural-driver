@@ -20,6 +20,29 @@ activations, the loss/return curve, per-layer gradient magnitudes, and a weight-
 view so you can watch the distribution shift as it trains. An epoch scrubber lets you
 rewind to any past update and inspect what the network looked like then.
 
+## 3D version (in progress)
+
+This branch replaces the 2D simulator with a 3D driving game. The first phase is one coast
+road that you drive yourself; the learning AI comes back in a later phase. The rest of this
+README describes the 2D version, which the public site still shows.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the printed local URL and press **Drive**. You need a browser with 3D graphics (WebGL 2).
+
+| Key | Does |
+|---|---|
+| Arrows or WASD | Drive |
+| Space | Handbrake |
+| R | Get back on the road (adds 3 seconds) |
+| Esc | Pause |
+
+Driving help is on at the start. It slows the car for bends and keeps it steady. You can
+switch it off on the start screen or in the pause menu.
+
 ## Quickstart
 
 Requires Node 18 or 20+.
