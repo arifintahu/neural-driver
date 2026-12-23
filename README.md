@@ -30,10 +30,11 @@ press **Teach my AI**.
 Driving help is on at the start. It slows the car for bends and keeps it steady. You can
 switch it off under "How to drive" in the garage or in the pause menu.
 
-- Until your AI can finish a road, you race a ready-made driver. After that you race your own.
+- Once your AI can finish a kind of road, you race it. Before that you race a ready-made driver
+  on the coast road, with the crossover in clear weather, and the clock everywhere else.
 - A drive can be taught when it reaches the finish, has at least 1 minute of driving without
   trouble, and the AI did not drive any part of it.
-- Your AIs, your last 20 taught drives for each kind of road and your best times are kept in
+- Your AIs, your last 10 taught drives for each kind of road and your best times are kept in
   the browser. "Save or load" in the garage saves an AI to a file, loads one, or takes the
   ready-made driver. There is a ready-made driver for the coast road only.
 
@@ -48,7 +49,7 @@ switch it off under "How to drive" in the garage or in the pause menu.
 
 Every route is generated from its layout number, so the same number always gives the same road.
 You can drive in clear weather, rain (snowfall on the snow pass), fog or at night, with no, some
-or lots of obstacles. Rain makes the road slippery.
+or lots of obstacles. Rain makes the road slippery, but snowfall does not change the grip on snow.
 
 There are five cars: SUV, MPV, jeep, crossover and track car. They differ in grip on tarmac and
 on loose ground, power, weight, and how easily they fall over. For example, the track car is the
