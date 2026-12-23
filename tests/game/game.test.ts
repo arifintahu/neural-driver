@@ -2,12 +2,12 @@
 
 import * as THREE from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { RouteSpec } from '../../src/core/route'
 import { rng } from '../../src/core/math'
 import { createNets, weightsOf } from '../../src/core/pilot'
+import type { Choice } from '../../src/game/choice'
 import { createGame, type Game } from '../../src/game/game'
 
-const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, disposed: 0, colours: [] as string[] }))
+const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, freed: 0, models: 0, disposed: 0, colours: [] as string[] }))
 vi.mock('../../src/view/stage', () => ({
   createStage: () => {
     drawing.stages++
@@ -20,17 +20,20 @@ vi.mock('../../src/view/stage', () => ({
 vi.mock('../../src/view/world', () => ({
   buildWorld: () => {
     drawing.worlds++
-    return { update() {}, setQuality() {}, dispose() {} }
+    return { update() {}, setQuality() {}, dispose() { drawing.freed++ } }
   }
 }))
 vi.mock('../../src/view/carModel', async original => ({
   ...await original<object>(),
-  createCarModel: () => ({
-    object: new THREE.Group(), update() {}, dispose() {}, setColour(c: string) { drawing.colours.push(c) }
-  })
+  createCarModel: () => {
+    drawing.models++
+    return {
+      object: new THREE.Group(), update() {}, dispose() { drawing.models-- }, setColour(c: string) { drawing.colours.push(c) }
+    }
+  }
 }))
 
-const road: RouteSpec = { type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' }
+const road: Choice = { car: 'crossover', route: { type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' } }
 let win: EventTarget, page: EventTarget & { hidden: boolean }, canvas: EventTarget, game: Game
 let next: ((now: number) => void) | null, now: number
 
@@ -43,7 +46,7 @@ const press = (code: string) => win.dispatchEvent(Object.assign(new Event('keydo
 const driveFor = (frames: number) => { for (let k = 0; k < frames; k++) frame() }
 
 beforeEach(() => {
-  Object.assign(drawing, { stages: 0, worlds: 0, disposed: 0, colours: [] })
+  Object.assign(drawing, { stages: 0, worlds: 0, freed: 0, models: 0, disposed: 0, colours: [] })
   next = null
   now = 0
   win = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false }) })
@@ -111,7 +114,7 @@ it('restarts and leaves with a fresh drive on the same road', () => {
   expect(game.drive().time).toBe(0)
   game.leave()
   expect(game.phase()).toBe('start')
-  expect(game.drive().route.spec).toEqual(road)
+  expect(game.drive().route.spec).toEqual(road.route)
   expect(drawing.worlds).toBe(1)
 })
 
@@ -169,4 +172,22 @@ it('practice goes on when the window loses focus', () => {
   expect(game.practiceCars()).toHaveLength(4)
   game.start(road)
   expect(game.practiceCars()).toEqual([])
+})
+
+it('ten quick changes leave one world', () => {
+  const types = ['circuit', 'forest', 'snow', 'coast'] as const
+  for (let k = 0; k < 10; k++) game.show({ ...road, route: { ...road.route, type: types[k % 4], seed: k + 1 } })
+  expect(drawing.worlds).toBe(11)
+  expect(drawing.worlds - drawing.freed).toBe(1)
+  game.show({ ...game.choice(), route: { ...game.choice().route, weather: 'fog' } })
+  expect(drawing.worlds).toBe(12)
+})
+
+it('changing only the car keeps the world', () => {
+  game.start({ ...road, car: 'jeep' })
+  expect(drawing).toMatchObject({ worlds: 1, models: 2 })
+  expect(game.drive().spec.id).toBe('jeep')
+  game.restart()
+  expect(game.drive().spec.id).toBe('jeep')
+  expect(game.choice().car).toBe('jeep')
 })

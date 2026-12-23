@@ -132,9 +132,11 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 .notice { top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 10px 24px 10px 16px; white-space: nowrap; }
 .notice strong { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .pause { top: 0; right: 0; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; }
-.hud-bottom { left: 0; bottom: 0; display: flex; gap: 12px; }
+.hud-bottom { left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 12px; }
+.progress { display: grid; justify-items: start; gap: 12px; }
+.lap { padding: 10px 20px; font-size: 22px; font-weight: 800; }
 .map { width: 268px; height: 148px; border-radius: 12px; background: var(--ink); }
-.clean { width: 290px; padding: 20px; background: var(--you); display: grid; align-content: center; gap: 6px; }
+.clean { width: 290px; min-height: 148px; padding: 20px; background: var(--you); display: grid; align-content: center; gap: 6px; }
 .clean strong { display: flex; align-items: center; gap: 10px; font-size: 20px; }
 .speed {
   right: 0; bottom: 0; width: 176px; height: 176px; border-radius: 50%; border: 16px solid var(--you); background: #fff;

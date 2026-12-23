@@ -34,7 +34,7 @@ export function App() {
   useEffect(() => {
     let game: Game, closed = false
     try {
-      game = createGame(canvas.current!, FIRST_ROAD)
+      game = createGame(canvas.current!, withCrossover(FIRST_ROAD))
     } catch (error) {
       console.error(error)
       setFailed(true)
@@ -54,11 +54,11 @@ export function App() {
       const coach = createCoach({ loaded, storage, client })
       const bestDrives = createBestDrives(loaded.best, best => { void storage.saveBest(best) })
       game.setHelp(loaded.help)
-      game.setDrivers(coach.drivers(withCrossover(game.drive().route.spec)))
+      game.setDrivers(coach.drivers(withCrossover(game.choice().route)))
 
-      let { mine, readyMade } = coach.drivers(withCrossover(game.drive().route.spec))
+      let { mine, readyMade } = coach.drivers(withCrossover(game.choice().route))
       coach.subscribe(() => {
-        const drivers = coach.drivers(withCrossover(game.drive().route.spec))
+        const drivers = coach.drivers(withCrossover(game.choice().route))
         if (drivers.mine !== mine || drivers.readyMade !== readyMade) game.setDrivers(drivers)
         mine = drivers.mine
         readyMade = drivers.readyMade
@@ -88,7 +88,7 @@ export function App() {
   )
 
   function screen({ game, coach, storage }: Parts) {
-    const road = game.drive().route.spec
+    const road = game.choice().route
     const help = {
       help: game.drive().help,
       onHelp(on: boolean) {
@@ -96,16 +96,16 @@ export function App() {
         void storage.saveHelp(on)
       }
     }
-    const drive = () => game.start(road), watch = () => game.watch(road)
+    const drive = () => game.start(withCrossover(road)), watch = () => game.watch(withCrossover(road))
     const practise = () => {
-      game.practise(road)
+      game.practise(withCrossover(road))
       coach.practise(withCrossover(road))
     }
     switch (game.phase()) {
       case 'start':
         return (
           <StartScreen
-            {...help} coach={coach} onDrive={drive} onNewRoad={() => game.show(newRoad())} onWatch={watch} onPractise={practise}
+            {...help} coach={coach} onDrive={drive} onNewRoad={() => game.show(withCrossover(newRoad()))} onWatch={watch} onPractise={practise}
           />
         )
       case 'driving':
@@ -119,10 +119,10 @@ export function App() {
             onTeach={() => {
               const taught = game.taught()
               if (!taught || typeof taught === 'string') return
-              game.practise(road)
+              game.practise(withCrossover(road))
               coach.teach(taught.recording, withCrossover(road))
             }}
-            onDrive={drive} onAgain={game.restart} onNewRoad={() => game.start(newRoad())}
+            onDrive={drive} onAgain={game.restart} onNewRoad={() => game.start(withCrossover(newRoad()))}
           />
         )
       case 'practice':

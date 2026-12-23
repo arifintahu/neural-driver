@@ -1,9 +1,11 @@
 // Ground tiles built around the car, and the road surface on top of them.
 
 import * as THREE from 'three'
-import { fbm, noise2, rng, smoothstep } from '../core/math'
-import { pointAt, type Route } from '../core/route'
+import { fbm, noise2, smoothstep } from '../core/math'
+import { drawnStations, pointAt, type Route } from '../core/route'
 import type { Ground } from '../core/terrain'
+import { paved, type Look } from './look'
+import { roadTexture } from './roadTexture'
 import { disposeTree } from './stage'
 
 export const TILE = 100
@@ -17,12 +19,12 @@ const SEABED = -4
 
 export type TileGeometry = { positions: Float32Array; normals: Float32Array; index: Uint32Array; highest: number }
 
-/** Heights for one tile. Vertices are the grid row by row, then a skirt that hangs below each edge. */
-export function tileGeometry(ground: Ground, tx: number, tz: number, step: number): TileGeometry {
+/** Heights for one tile. The road reaches `edge` metres from its middle. Vertices are the grid row by row, then a skirt that hangs below each edge. */
+export function tileGeometry(ground: Ground, tx: number, tz: number, step: number, edge = 4): TileGeometry {
   const n = Math.round(TILE / step), side = n + 1, wide = side + 2
   const heights = new Float32Array(wide * wide)
   for (let j = 0; j < wide; j++) for (let i = 0; i < wide; i++) {
-    heights[j * wide + i] = visibleHeight(ground, tx * TILE + (i - 1) * step, tz * TILE + (j - 1) * step)
+    heights[j * wide + i] = visibleHeight(ground, tx * TILE + (i - 1) * step, tz * TILE + (j - 1) * step, edge)
   }
   const h = (i: number, j: number) => heights[(j + 1) * wide + i + 1]
 
@@ -54,24 +56,25 @@ export function tileGeometry(ground: Ground, tx: number, tz: number, step: numbe
 }
 
 /** The ground dips slightly under the road, so the two surfaces never fight for the same pixel. */
-function visibleHeight(ground: Ground, x: number, z: number): number {
+function visibleHeight(ground: Ground, x: number, z: number, edge: number): number {
   const place = ground.near(x, z)
-  const under = place ? 1 - smoothstep(4.4, 6.6, Math.abs(place.offset)) : 0
+  const under = place ? 1 - smoothstep(edge + 0.4, edge + 2.6, Math.abs(place.offset)) : 0
   return ground.height(x, z, place?.i) - under * 0.18
 }
 
-const GRASS_A = new THREE.Color(0x66773a), GRASS_B = new THREE.Color(0x87894f)
-const ROCK = new THREE.Color(0x9a8c78), SAND = new THREE.Color(0xc9b58c), VERGE = new THREE.Color(0xa0906c)
+const SAND = new THREE.Color(0xc9b58c)
 
-function tileColours(ground: Ground, g: TileGeometry): Float32Array {
+function tileColours(ground: Ground, g: TileGeometry, { land, sea }: Look, edge: number): Float32Array {
+  const a = new THREE.Color(land.a), b = new THREE.Color(land.b), steep = new THREE.Color(land.steep)
+  const verge = new THREE.Color(land.verge), from = edge + land.vergeWidth
   const out = new Float32Array(g.positions.length), c = new THREE.Color()
   for (let k = 0; k < out.length; k += 3) {
     const x = g.positions[k], y = g.positions[k + 1], z = g.positions[k + 2]
-    c.copy(GRASS_A).lerp(GRASS_B, smoothstep(0.3, 0.7, fbm(x * 0.06, z * 0.06, 3)))
-    c.lerp(ROCK, (1 - smoothstep(0.72, 0.88, g.normals[k + 1])) * 0.9)
-    c.lerp(SAND, 1 - smoothstep(1.2, 2.8, y))
+    c.copy(a).lerp(b, smoothstep(0.3, 0.7, fbm(x * 0.06, z * 0.06, 3)))
+    c.lerp(steep, (1 - smoothstep(0.72, 0.88, g.normals[k + 1])) * 0.9)
+    if (sea) c.lerp(SAND, 1 - smoothstep(1.2, 2.8, y))
     const place = ground.near(x, z)
-    if (place) c.lerp(VERGE, 0.7 * (1 - smoothstep(5.5, 7.5, Math.abs(place.offset))))
+    if (place) c.lerp(verge, land.vergeStrength * (1 - smoothstep(from, from + 2, Math.abs(place.offset))))
     c.multiplyScalar(0.82 + 0.3 * noise2(x * 0.45, z * 0.45))
     out[k] = c.r
     out[k + 1] = c.g
@@ -82,8 +85,8 @@ function tileColours(ground: Ground, g: TileGeometry): Float32Array {
 
 export type GroundView = { update(p: THREE.Vector3, viewDistance: number): void; dispose(): void }
 
-export function createGroundView(scene: THREE.Scene, route: Route, ground: Ground): GroundView {
-  const group = new THREE.Group()
+export function createGroundView(scene: THREE.Scene, route: Route, ground: Ground, look: Look): GroundView {
+  const group = new THREE.Group(), edge = paved(route)
   scene.add(group)
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
   /** A tile that was found to be under the sea is remembered as null. */
@@ -94,12 +97,12 @@ export function createGroundView(scene: THREE.Scene, route: Route, ground: Groun
     const centre = ground.near((tx + 0.5) * TILE, (tz + 0.5) * TILE)
     // Half a tile's diagonal is 71 m.
     const step = centre && Math.abs(centre.offset) < FINE_WITHIN + 71 ? FINE : COARSE
-    const g = tileGeometry(ground, tx, tz, step)
-    if (g.highest < SEABED) return null
+    const g = tileGeometry(ground, tx, tz, step, edge)
+    if (look.sea && g.highest < SEABED) return null
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(g.positions, 3))
     geometry.setAttribute('normal', new THREE.BufferAttribute(g.normals, 3))
-    geometry.setAttribute('color', new THREE.BufferAttribute(tileColours(ground, g), 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(tileColours(ground, g, look, edge), 3))
     geometry.setIndex(new THREE.BufferAttribute(g.index, 1))
     const mesh = new THREE.Mesh(geometry, material)
     mesh.receiveShadow = true
@@ -107,8 +110,8 @@ export function createGroundView(scene: THREE.Scene, route: Route, ground: Groun
     return mesh
   }
 
-  const chunks = roadChunks(route)
-  group.add(...chunks.map(c => c.mesh))
+  const chunks = roadChunks(route, look)
+  group.add(...chunks.map(c => c.mesh), ...route.ice.map(([from, to]) => icePatch(route, from, to)))
 
   return {
     update(p, viewDistance) {
@@ -147,35 +150,20 @@ export function createGroundView(scene: THREE.Scene, route: Route, ground: Groun
   }
 }
 
-/** Road cross-section: gravel shoulder, tarmac, gravel shoulder. */
-const PROFILE: [offset: number, drop: number][] = [[-5.8, 0.24], [-4.3, 0], [0, 0], [4.3, 0], [5.8, 0.24]]
-const ROAD_WIDTH = 11.6
+/** Road cross-section, from the left: shoulder, road, shoulder. The shoulders slope down into the ground. */
+const profile = (edge: number): [offset: number, drop: number][] =>
+  [[-edge - 1.8, 0.24], [-edge - 0.3, 0], [0, 0], [edge + 0.3, 0], [edge + 1.8, 0.24]]
 
-function roadChunks(route: Route): { mesh: THREE.Mesh; centre: THREE.Vector3 }[] {
-  const material = new THREE.MeshLambertMaterial({ map: roadTexture() })
-  const per = ROAD_CHUNK / route.ds, chunks = []
-  for (let from = 0; from < route.n - 1; from += per) {
-    const to = Math.min(route.n - 1, from + per)
-    const positions: number[] = [], uvs: number[] = [], index: number[] = []
-    for (let i = from; i <= to; i++) {
-      for (const [offset, drop] of PROFILE) {
-        const p = pointAt(route, i * route.ds, offset)
-        positions.push(p.x, p.y - drop, p.z)
-        uvs.push(offset / ROAD_WIDTH + 0.5, i * route.ds / 10)
-      }
-      if (i === from) continue
-      const row = (i - from) * PROFILE.length
-      for (let k = 1; k < PROFILE.length; k++) {
-        const b = row - PROFILE.length + k, a = b - 1, d = row + k, c = d - 1
-        index.push(a, b, c, b, d, c)
-      }
-    }
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-    geometry.setIndex(index)
-    geometry.computeVertexNormals()
-    const mesh = new THREE.Mesh(geometry, material)
+function roadChunks(route: Route, look: Look): { mesh: THREE.Mesh; centre: THREE.Vector3 }[] {
+  const edge = paved(route), width = (edge + 1.8) * 2, map = roadTexture(look.road, width, look.land.verge)
+  // A wet road is darker and reflects the sky.
+  const material = look.wet
+    ? new THREE.MeshStandardMaterial({ map, color: 0x8b8f94, roughness: 0.32, metalness: 0.05 })
+    : new THREE.MeshLambertMaterial({ map })
+  const per = ROAD_CHUNK / route.ds, last = drawnStations(route) - 1, chunks = []
+  for (let from = 0; from < last; from += per) {
+    const to = Math.min(last, from + per)
+    const mesh = new THREE.Mesh(strip(route, from, to, profile(edge), width), material)
     mesh.receiveShadow = true
     const mid = pointAt(route, (from + to) / 2 * route.ds, 0)
     chunks.push({ mesh, centre: new THREE.Vector3(mid.x, mid.y, mid.z) })
@@ -183,38 +171,44 @@ function roadChunks(route: Route): { mesh: THREE.Mesh; centre: THREE.Vector3 }[]
   return chunks
 }
 
-/** Ten metres of road: shoulders, tarmac, edge lines and one 4 m centre dash. */
-function roadTexture(): THREE.CanvasTexture {
-  const w = 512, h = 512, canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const g = canvas.getContext('2d')!
-  const x = (offset: number) => (offset / ROAD_WIDTH + 0.5) * w
-  const width = (metres: number) => metres / ROAD_WIDTH * w
-  g.fillStyle = '#9a8c6c'
-  g.fillRect(0, 0, w, h)
-  g.fillStyle = '#55575a'
-  g.fillRect(x(-4.2), 0, width(8.4), h)
-  for (const track of [-2.8, -1.2, 1.2, 2.8]) {
-    const shade = g.createLinearGradient(x(track - 0.6), 0, x(track + 0.6), 0)
-    shade.addColorStop(0, 'rgba(40,42,46,0)')
-    shade.addColorStop(0.5, 'rgba(40,42,46,.3)')
-    shade.addColorStop(1, 'rgba(40,42,46,0)')
-    g.fillStyle = shade
-    g.fillRect(x(track - 0.6), 0, width(1.2), h)
+/** A strip that follows the road from one station to another. */
+function strip(route: Route, from: number, to: number, across: [offset: number, drop: number][], width: number): THREE.BufferGeometry {
+  const positions: number[] = [], uvs: number[] = [], index: number[] = []
+  for (let i = from; i <= to; i++) {
+    for (const [offset, drop] of across) {
+      const p = pointAt(route, i * route.ds, offset)
+      positions.push(p.x, p.y - drop, p.z)
+      uvs.push(offset / width + 0.5, i * route.ds / 10)
+    }
+    if (i === from) continue
+    const row = (i - from) * across.length
+    for (let k = 1; k < across.length; k++) {
+      const b = row - across.length + k, a = b - 1, d = row + k, c = d - 1
+      index.push(a, b, c, b, d, c)
+    }
   }
-  const grain = rng(1)
-  for (let k = 0; k < 26000; k++) {
-    const v = 40 + grain() * 130
-    g.fillStyle = `rgba(${v},${v},${v},.16)`
-    g.fillRect(grain() * w, grain() * h, 1 + grain(), 1 + grain() * 1.5)
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** Blue-grey and glossy, so that it can be seen from far enough away. It fades out at its edges. */
+function icePatch(route: Route, from: number, to: number): THREE.Mesh {
+  const a = Math.ceil(from / route.ds), b = Math.floor(to / route.ds), { half } = route
+  const across: [number, number][] = [-1, -0.8, 0, 0.8, 1].map(k => [k * half, -0.015])
+  const geometry = strip(route, a, b, across, half * 2), colours: number[] = []
+  for (let i = a; i <= b; i++) for (const side of [0.2, 1, 1, 1, 0.2]) {
+    const ends = smoothstep(0, 3, Math.min(i - a, b - i) * route.ds)
+    colours.push(1, 1, 1, side * ends * 0.8)
   }
-  g.fillStyle = '#e9e9e4'
-  for (const edge of [-3.75, 3.75]) g.fillRect(x(edge - 0.08), 0, width(0.16), h)
-  g.fillRect(x(-0.07), 0, width(0.14), h * 0.4)
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.wrapT = THREE.RepeatWrapping
-  texture.anisotropy = 8
-  return texture
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 4))
+  const ice = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+    color: 0x6f94b4, roughness: 0.12, metalness: 0.1, vertexColors: true, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+  }))
+  ice.receiveShadow = true
+  return ice
 }

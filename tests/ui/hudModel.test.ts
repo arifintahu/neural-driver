@@ -94,3 +94,13 @@ it.each([
   drive.place = { ...drive.place, s: drive.obstacles.groups.find(g => g.kind === kind)!.fromS - 58 }
   expect(hudModel(drive).notice).toEqual({ title: `${name}, 60 m`, detail: 'Keep left' })
 })
+
+it('shows the lap on a circuit only', () => {
+  expect(hudModel(d)).toMatchObject({ route: 'Coast road', lap: null })
+  const c = createDrive({ type: 'circuit', seed: 3, weather: 'clear', obstacles: 'none' }, CROSSOVER, true)
+  const at = (s: number) => {
+    c.place = { ...c.place, s: c.route.startS + s }
+    return hudModel(c).lap
+  }
+  expect([0, 1499, 1501, 3100, 4500, 4520].map(at)).toEqual(['Lap 1 of 3', 'Lap 1 of 3', 'Lap 2 of 3', 'Lap 3 of 3', 'Lap 3 of 3', 'Lap 3 of 3'])
+})

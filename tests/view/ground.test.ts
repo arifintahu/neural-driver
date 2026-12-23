@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { expect, it, vi } from 'vitest'
 import { buildRoute, pointAt } from '../../src/core/route'
 import { createGround } from '../../src/core/terrain'
+import { lookOf } from '../../src/view/look'
 import { createGroundView, TILE, tileGeometry } from '../../src/view/ground'
 
 const route = buildRoute({ type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' })
@@ -36,7 +37,7 @@ it('stays below the road surface, so the road never flickers', () => {
 it('has all the ground again as soon as the car jumps back to the start', () => {
   const pen = new Proxy({}, { get: (_, k) => k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}, set: () => true })
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) })
-  const scene = new THREE.Scene(), view = createGroundView(scene, route, ground)
+  const scene = new THREE.Scene(), view = createGroundView(scene, route, ground, lookOf('coast', 'clear'))
   const tiles = () => scene.children[0].children.filter(c => (c as THREE.Mesh).geometry.getAttribute('color')).length
   const goTo = (s: number) => {
     const p = pointAt(route, s, -2)

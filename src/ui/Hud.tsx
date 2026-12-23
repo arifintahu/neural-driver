@@ -6,7 +6,7 @@ import { aiDoing, gapModel } from './raceModel'
 import { RouteMap } from './RouteMap'
 
 export function Hud({ game }: { game: Game }) {
-  const drive = game.drive(), { clean, notice } = hudModel(drive, game.aiStuck())
+  const drive = game.drive(), { clean, notice, route, lap } = hudModel(drive, game.aiStuck())
   const pilot = game.pilot(), ghost = game.ghost(), gap = gapModel(game.gap(), game.rival())
   const time = useRef<HTMLElement>(null), speed = useRef<HTMLElement>(null)
 
@@ -27,7 +27,7 @@ export function Hud({ game }: { game: Game }) {
     <div className="hud">
       <div className="hud-left">
         <div className="card time">
-          <span>Coast road</span>
+          <span>{route}</span>
           <strong ref={time} />
         </div>
         {gap && (
@@ -58,10 +58,13 @@ export function Hud({ game }: { game: Game }) {
       </button>
 
       <div className="hud-bottom">
-        <RouteMap
-          route={drive.route} label="Map of the road with the cars"
-          dots={[...(ghost ? [{ i: ghost.place.i, who: 'ai' as const }] : []), { i: drive.place.i, who: pilot }]}
-        />
+        <div className="progress">
+          {lap && <strong className="card lap">{lap}</strong>}
+          <RouteMap
+            route={drive.route} label="Map of the road with the cars"
+            dots={[...(ghost ? [{ i: ghost.place.i, who: 'ai' as const }] : []), { i: drive.place.i, who: pilot }]}
+          />
+        </div>
         {clean && (
           <div className="card clean">
             <strong>

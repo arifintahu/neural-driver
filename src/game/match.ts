@@ -1,14 +1,14 @@
 // One drive with everything around it: who has the wheel, the ghost to race, and the recording for teaching.
 
-import { CROSSOVER } from '../core/cars'
+import { carById } from '../core/cars'
 import type { RawInput } from '../core/controls'
 import { createDrive, driveOn, resetCar, stepDrive, totalTime, type Drive, type DriveEvent } from '../core/drive'
 import { gaveUp, setbacks } from '../core/exam'
 import { createRace } from '../core/race'
 import { createRecorder, type Refusal, type Taught } from '../core/recording'
-import type { RouteSpec } from '../core/route'
 import { createStuckWatch } from '../core/stuckWatch'
 import type { Input } from '../core/vehicle'
+import type { Choice } from './choice'
 
 export type Driver = (d: Drive) => Input
 export type MatchOptions = {
@@ -39,10 +39,10 @@ export type Match = {
 
 const SAME_PLACE = 50, TRIES = 3
 
-export function createMatch(spec: RouteSpec, { help, mine, rival, watch }: MatchOptions): Match {
-  const drive = createDrive(spec, CROSSOVER, help)
+export function createMatch(choice: Choice, { help, mine, rival, watch }: MatchOptions): Match {
+  const car = carById(choice.car), drive = createDrive(choice.route, car, help)
   const recorder = createRecorder(), race = createRace()
-  let ghost = rival && !watch ? driveOn(drive, CROSSOVER, false) : null
+  let ghost = rival && !watch ? driveOn(drive, car, false) : null
   const ghostStuck = createStuckWatch()
   let pilot: 'you' | 'ai' = watch ? 'ai' : 'you'
   let stuck = createStuckWatch()
