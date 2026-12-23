@@ -26,7 +26,7 @@ export function practiceModel(s: Student, stage: PracticeStage): PracticeModel {
     best: best(s),
     clumsy: s.latestScore !== null && s.latestScore < 0.5,
     bars,
-    barsText: `Share of the way after each lesson. ${bars.map(b => `Lesson ${b.lesson}: ${percent(b.score)}.`).join(' ')}`,
+    barsText: `Share of the way after each lesson. ${bars.map(b => `Lesson ${b.lesson}: ${Math.floor(b.score * 100)}%.`).join(' ')}`,
     learned: s.milestones
       .map(m => ({ when: m.lesson === 0 ? 'Before lesson 1' : `Lesson ${m.lesson}`, what: milestone(m) }))
       .reverse(),

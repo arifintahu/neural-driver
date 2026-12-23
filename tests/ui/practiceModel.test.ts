@@ -39,8 +39,8 @@ it('shows the last 16 lessons', () => {
   expect(model.bars).toHaveLength(16)
   expect(model.bars[0]).toEqual({ lesson: 5, score: 0.2 })
   expect(model.bars[15].lesson).toBe(20)
-  expect(practiceModel(student({ latestScore: 0.5, lessons: 2, scores: [0.25, 0.5] }), 'driving').barsText)
-    .toBe('Share of the way after each lesson. Lesson 1: 25%. Lesson 2: 50%.')
+  expect(practiceModel(student({ latestScore: 0.5, lessons: 2, scores: [0.996, 1] }), 'driving').barsText)
+    .toBe('Share of the way after each lesson. Lesson 1: 99%. Lesson 2: 100%.')
 })
 
 it('lists what it has learned, the newest first', () => {
