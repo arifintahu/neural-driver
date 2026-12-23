@@ -38,6 +38,7 @@ export function Routes({ choice, coach, onChange, onNewLayout, onDrive, onWatch,
 
         <section className="ai-strip" aria-label="Your AI">
           <p role="status">{model.ai}</p>
+          <a className="button small" href="#sensors">Sensors</a>
           {coach.canPractise() && <button type="button" className="button small" onClick={onPractise}>Practise</button>}
         </section>
 

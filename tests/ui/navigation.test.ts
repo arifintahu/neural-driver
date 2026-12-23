@@ -21,3 +21,9 @@ it('the address of a drive changes nothing during a drive', () => {
 it('in the menus every address shows its page', () => {
   for (const hash of ['#garage', '#routes', PLAY]) expect(answerTo(hash, 'start')).toBe('show')
 })
+
+it('#sensors opens the sensor screen', () => {
+  expect(pageOf('#sensors')).toBe('sensors')
+  expect(answerTo('#sensors', 'start')).toBe('show')
+  expect(answerTo('#sensors', 'driving')).toBe('pause')
+})

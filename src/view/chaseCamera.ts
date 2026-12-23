@@ -52,3 +52,16 @@ export function garageView(car: CarState, groundAt: (x: number, z: number) => nu
     target: new THREE.Vector3(car.x, car.y + 0.7, car.z), fov: 44
   }
 }
+
+/** Metres from the top to the bottom of the picture, and where in it the car is. The panels are on the left and below. */
+const TALL = 108, CAR_AT = { x: 0.3, y: -0.62 }, NARROW = 34
+
+/** The car on its road from above, driving up. */
+export function sensorsView(car: CarState, aspect: number): ChaseView & { up: THREE.Vector3 } {
+  const sin = Math.sin(car.h), cos = Math.cos(car.h), right = -CAR_AT.x * TALL / 2 * aspect, ahead = -CAR_AT.y * TALL / 2
+  const x = car.x + sin * ahead - cos * right, z = car.z + cos * ahead + sin * right
+  const above = TALL / 2 / Math.tan(NARROW / 2 * Math.PI / 180)
+  return {
+    position: new THREE.Vector3(x, car.y + above, z), target: new THREE.Vector3(x, car.y, z), fov: NARROW, up: new THREE.Vector3(sin, 0, cos)
+  }
+}
