@@ -57,4 +57,26 @@ describe('applyHelp', () => {
     expect(help(60, 30, slide)).toEqual({ ...rest, ...slide })
     expect(help(60, -2, { steer: 1, brake: 1 }, { reversing: true })).toEqual({ ...rest, steer: 1, brake: 1 })
   })
+
+  it('has not changed on the coast for the crossover', () => {
+    for (const [s, steer, brake, throttle] of [
+      [100, 0.099997441, 0, 1],
+      [500, 0.099997441, 0, 1],
+      [900, 0.099997441, 0.282955684, 0.434088631],
+      [1300, 0.099997441, 0, 1],
+      [1700, 0.099997441, 0.247662539, 0.504674923],
+      [2100, 0.099997441, 0, 1],
+      [2500, 0.099997441, 0, 1],
+      [2900, 0.099997441, 0.5, 0],
+      [3300, 0.099997441, 0, 1],
+      [3700, 0.099997441, 0.5, 0],
+      [4100, 0.099997441, 0.5, 0],
+      [4500, 0.099997441, 0, 1]
+    ]) {
+      const input = help(s, 24, { steer: 0.7, throttle: 1 })
+      expect(input.steer).toBeCloseTo(steer, 6)
+      expect(input.brake).toBeCloseTo(brake, 6)
+      expect(input.throttle).toBeCloseTo(throttle, 6)
+    }
+  })
 })
