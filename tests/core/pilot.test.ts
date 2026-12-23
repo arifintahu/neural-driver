@@ -3,6 +3,7 @@ import { CROSSOVER } from '../../src/core/cars'
 import { createDrive, stepDrive } from '../../src/core/drive'
 import { rng } from '../../src/core/math'
 import { createNets, createPilot, isUsable, loadWeights, toAction, toInput, weightsOf } from '../../src/core/pilot'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const make = (help = false) =>
   createDrive({ type: 'coast', seed: 1, weather: 'clear', obstacles: 'none' }, CROSSOVER, help)
@@ -39,13 +40,13 @@ it('rejects broken weights', () => {
 
 it('weights are copies that drive the same way after loading', () => {
   const nets = createNets(rng(1)), saved = weightsOf(nets), d = make()
-  const before = createPilot(saved)(d)
+  const before = createPilot(saved, DEFAULT_SENSORS)(d)
   nets.policy.layers[0].weights.fill(9)
-  expect(createPilot(saved)(d)).toEqual(before)
+  expect(createPilot(saved, DEFAULT_SENSORS)(d)).toEqual(before)
   const other = createNets(rng(2))
   loadWeights(other, saved)
-  expect(createPilot(weightsOf(other))(d)).toEqual(before)
-  expect(createPilot(weightsOf(createNets(rng(2))))(d)).not.toEqual(before)
+  expect(createPilot(weightsOf(other), DEFAULT_SENSORS)(d)).toEqual(before)
+  expect(createPilot(weightsOf(createNets(rng(2))), DEFAULT_SENSORS)(d)).not.toEqual(before)
 })
 
 it('drive.applied is what the car got, help included', () => {
@@ -54,4 +55,13 @@ it('drive.applied is what the car got, help included', () => {
   for (let k = 0; k < 50; k++) stepDrive(d, { left: false, right: true, up: true, down: false, handbrake: false })
   expect(d.applied.steer).toBeGreaterThan(0)
   expect(d.applied.steer).toBeLessThan(d.input.steer)
+})
+
+it('does not react to a sensor that is off', () => {
+  const w = weightsOf(createNets(rng(1))), d = make()
+  const all = createPilot(w, DEFAULT_SENSORS), blind = createPilot(w, { lidar: false, camera: false, radar: false, close: false })
+  const before = [all(d), blind(d)]
+  d.car.h += 0.3
+  expect(all(d)).not.toEqual(before[0])
+  expect(blind(d)).toEqual(before[1])
 })

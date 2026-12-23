@@ -3,6 +3,7 @@
 import { isCarId, type CarId } from '../core/cars'
 import type { Setup } from '../core/practice'
 import { isRouteSpec, type RouteSpec } from '../core/route'
+import { DEFAULT_SENSORS } from '../core/sensors'
 
 export type Choice = { car: CarId; route: RouteSpec }
 
@@ -18,4 +19,4 @@ export const bestKey = ({ car, route: { type, seed, weather, obstacles } }: Choi
   [type, seed, weather, obstacles, car].join('/')
 
 export const setupOf = ({ car, route: { type, weather, obstacles } }: Choice): Setup =>
-  ({ type, weather, obstacles, car, sensors: 'all' })
+  ({ type, weather, obstacles, car, sensors: DEFAULT_SENSORS })

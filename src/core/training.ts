@@ -38,23 +38,24 @@ export function createTraining(
   const exam = (w: Weights) => isUsable(w) ? runExam(w, setup) : NO_EXAM
   student = retest(student, setup, exam)
   loadWeights(nets, student.latest)
-  let practice = createPractice(nets, own, car, drives, rng, false), updates = 0, runsBefore = 0
+  const practise = (justCopied: boolean) => createPractice(nets, own, car, drives, rng, justCopied, setup.sensors)
+  let practice = practise(false), updates = 0, runsBefore = 0
 
   /** Weights that were not kept take the optimiser's memory with them. */
   function restartFrom(w: Weights) {
     loadWeights(nets, w)
-    practice = createPractice(nets, own, car, drives, rng, false)
+    practice = practise(false)
     runsBefore = 0
   }
 
   return {
     student: () => student,
-    copy: timeIsUp => { copyDrives(nets, drives, rng, timeIsUp) },
+    copy: timeIsUp => { copyDrives(nets, drives, setup.sensors, rng, timeIsUp) },
     endCopy() {
       const w = weightsOf(nets)
       student = afterCopy(student, w, exam(w))
       if (student.latest !== w) restartFrom(student.latest)
-      else practice = createPractice(nets, own, car, drives, rng, true)
+      else practice = practise(true)
       return student
     },
     step: () => practice.step(),

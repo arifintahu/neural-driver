@@ -6,6 +6,7 @@ import type { Taught } from '../../src/core/recording'
 import { createStudent } from '../../src/core/student'
 import type { FromWorker, Speed, Start } from '../../src/practice/messages'
 import { createSession } from '../../src/practice/session'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const { recording } = recordDrive({ type: 'coast', seed: 1010, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04)).taught as Taught
 let clock = 0, sent: FromWorker[] = []
@@ -13,7 +14,7 @@ beforeEach(() => { clock = 0; sent = [] })
 
 const start = (over: Partial<Start> = {}): Start => ({
   kind: 'start', student: createStudent(rng(1), 'coast'), drives: [recording], own: recording.route,
-  setup: { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' },
+  setup: { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS },
   teach: false, speed: 16, seed: 1, ...over
 })
 const session = (s: Start, now = () => clock) => createSession(s, m => sent.push(m), now)

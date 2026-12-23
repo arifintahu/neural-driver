@@ -8,7 +8,8 @@ import { isRouteSpec, type RouteSpec } from './route'
 import { INPUTS, readInputs } from './sensors'
 
 export type Recording = {
-  version: 1
+  /** 1 is from before weather changed what the sensors see. */
+  version: 1 | 2
   route: RouteSpec
   car: CarSpec['id']
   count: number
@@ -60,7 +61,7 @@ export function createRecorder(): Recorder {
         actions.set(done[k], i * ACT_DIM)
       })
       return {
-        recording: { version: 1, route: d.route.spec, car: d.spec.id, count: kept.length, inputs, actions },
+        recording: { version: 2, route: d.route.spec, car: d.spec.id, count: kept.length, inputs, actions },
         cutSeconds: (cut.length - kept.length) * DT,
         cutFor: (['setback', 'reversing', 'handbrake'] as const).filter(reason => cut.includes(reason))
       }
@@ -73,6 +74,7 @@ export function createRecorder(): Recorder {
 export function isRecording(x: unknown): x is Recording {
   const r = x as Recording | null
   const list = (a: unknown, length: number) => a instanceof Float32Array && a.length === length && a.every(Number.isFinite)
-  return r?.version === 1 && isCarId(r.car) && isRouteSpec(r.route)
+  // An old drive in fog holds bends and obstacles that no sensor can see there.
+  return (r?.version === 2 || r?.version === 1 && r.route?.weather !== 'fog') && isCarId(r.car) && isRouteSpec(r.route)
     && r.count > 0 && list(r.inputs, r.count * INPUTS) && list(r.actions, r.count * ACT_DIM)
 }

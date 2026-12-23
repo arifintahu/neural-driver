@@ -13,6 +13,7 @@ import { afterCopy, createStudent } from '../src/core/student'
 import { createTraining, runLesson } from '../src/core/training'
 import { exportAi, importAi } from '../src/game/aiFile'
 import { RELEASE_SEEDS, shouldRelease, type ManifestEntry } from '../src/game/readyMade'
+import { DEFAULT_SENSORS } from '../src/core/sensors'
 
 const option = (name: string, fallback: number) => {
   const at = process.argv.indexOf(`--${name}`)
@@ -20,7 +21,7 @@ const option = (name: string, fallback: number) => {
 }
 const seed = option('seed', 1), lessons = option('lessons', 60)
 const DRIVES = 5, MOST_BATCHES = 5000, FOLDER = 'public/drivers', FILE = 'coast.json'
-const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
 
 /** The numbers as they are in the file, so that the driver that was measured is the one that ships. */
 function rounded(w: Weights): Weights {
@@ -30,7 +31,7 @@ function rounded(w: Weights): Weights {
 }
 
 function measure(w: Weights): Pick<ManifestEntry, 'finishRate' | 'noCrashRate' | 'medianTime'> {
-  const runs = RELEASE_SEEDS.map(seed => runFull(createPilot(w), { type: 'coast', seed, weather: 'clear', obstacles: 'some' }, CROSSOVER))
+  const runs = RELEASE_SEEDS.map(seed => runFull(createPilot(w, DEFAULT_SENSORS), { type: 'coast', seed, weather: 'clear', obstacles: 'some' }, CROSSOVER))
   const times = runs.filter(r => r.finished).map(r => r.time).sort((a, b) => a - b)
   return {
     finishRate: times.length / runs.length,

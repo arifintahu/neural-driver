@@ -11,7 +11,7 @@ import {
 } from './ppo'
 import type { Recording } from './recording'
 import type { RouteSpec } from './route'
-import { readInputs } from './sensors'
+import { maskInputs, readInputs, type Sensors } from './sensors'
 import { createStuckWatch } from './stuckWatch'
 
 /** What practice and tests use. It follows the player's last drive. */
@@ -20,7 +20,7 @@ export type Setup = {
   weather: RouteSpec['weather']
   obstacles: RouteSpec['obstacles']
   car: CarSpec['id']
-  sensors: 'all'
+  sensors: Sensors
 }
 
 export const CARS = 8, OWN_CARS = 4
@@ -33,6 +33,8 @@ export const HOLD = 5
 
 /** In steps, so 60 s. */
 const LONGEST_ATTEMPT = 3000
+/** Slow cars start up to this far further along the road, in metres. */
+const MOST_SHIFT = 300
 const GAMMA = 0.99, LAMBDA = 0.95
 const PPO = { clip: 0.2, valueCoef: 0.5, entCoef: 0.001 }
 const PASSES = 6, BATCH = 256, LEARNING_RATE = 3e-4, LARGEST_GRADIENT = 0.5
@@ -57,7 +59,9 @@ export function startSomewhere(road: Drive, rng: () => number): Drive {
   let s: number
   do s = 20 + rng() * (road.route.length - 520)
   while (road.obstacles.items.some(o => o.s > s - 5 && o.s < s + 20))
-  const d = driveOn(road, road.spec, false, s, -2 + (rng() - 0.5) * 3, (rng() - 0.5) * 0.2)
+  const offset = -2 + (rng() - 0.5) * 3, turned = (rng() - 0.5) * 0.2
+  const shift = road.route.spec.obstacles === 'traffic' ? rng() * MOST_SHIFT : 0
+  const d = driveOn(road, road.spec, false, s, offset, turned, shift)
   d.car.u = rng() * 20
   d.status = 'driving'
   return d
@@ -84,13 +88,15 @@ export type Practice = {
 }
 
 export function createPractice(
-  nets: Nets, own: RouteSpec, car: CarSpec, drives: Recording[], rng: () => number, justCopied: boolean
+  nets: Nets, own: RouteSpec, car: CarSpec, drives: Recording[], rng: () => number, justCopied: boolean,
+  sensors: Sensors
 ): Practice {
   const { policy, value, logStd } = nets
   const spreadGradient = new Float32Array(ACT_DIM)
   const policyAdam = new Adam([...policy.paramList(), logStd], LEARNING_RATE)
   const valueAdam = new Adam(value.paramList(), LEARNING_RATE)
-  const taught = joinRecordings(drives), normal = () => randn(rng)
+  const taught = joinRecordings(drives, sensors), normal = () => randn(rng)
+  const look = (d: Drive) => maskInputs(readInputs(d), sensors)
 
   // Building a road is slow, so every car keeps its own. Seeds above a million are never test roads.
   const mine = createDrive(own, car, false)
@@ -109,7 +115,7 @@ export function createPractice(
   let batches: Batch[] | null = null
 
   function decide(i: number): void {
-    const car = cars[i], { d } = car, seen = readInputs(d)
+    const car = cars[i], { d } = car, seen = look(d)
     policyMean(policy, seen, mean)
     const action = new Float32Array(ACT_DIM)
     sampleAction(mean, logStd, action, normal)
@@ -137,7 +143,7 @@ export function createPractice(
     car.discounted = GAMMA * car.discounted + reward
     returns.add(car.discounted)
     rollout.push(i, seen, action, chance, expected, reward / (returns.deviation() + 1e-8),
-      failed, cutShort, cutShort ? value.forward(readInputs(d))[0] : 0)
+      failed, cutShort, cutShort ? value.forward(look(d))[0] : 0)
 
     if (failed || cutShort) {
       runs++
@@ -148,7 +154,7 @@ export function createPractice(
   /** All batches of one update: every sample once per pass, in a new order each time. */
   function prepare(): Batch[] {
     const all = rollout.lanes.flatMap((lane, i) => {
-      const { adv, ret } = computeGAE(lane, value.forward(readInputs(cars[i].d))[0], GAMMA, LAMBDA)
+      const { adv, ret } = computeGAE(lane, value.forward(look(cars[i].d))[0], GAMMA, LAMBDA)
       return lane.obs.map((obs, k) => ({ obs, act: lane.act[k], logp: lane.logp[k], adv: adv[k], ret: ret[k] }))
     })
     const out: Batch[] = []

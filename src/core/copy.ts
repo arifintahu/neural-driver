@@ -4,11 +4,12 @@ import { Adam, type Net } from './net'
 import type { Nets } from './pilot'
 import { ACT_DIM } from './ppo'
 import type { Recording } from './recording'
-import { INPUTS } from './sensors'
+import { INPUTS, maskInputs, type Sensors } from './sensors'
 
 /** Several drives as one long list of samples, without copying them. */
 export type Samples = {
   count: number
+  /** Only valid until the next call. */
   inputsAt(i: number): Float32Array
   steer(i: number): number
   pedal(i: number): number
@@ -22,8 +23,9 @@ const SPREAD_AFTER_COPYING = 0.2
 /** Neighbouring samples are nearly the same, so whole blocks are held back. */
 const BLOCK = 250, HELD_BACK_EVERY = 10
 
-export function joinRecordings(list: Recording[]): Samples {
-  const starts: number[] = []
+/** Drives are recorded with every sensor on. Here the ones that are off are hidden. */
+export function joinRecordings(list: Recording[], sensors: Sensors): Samples {
+  const starts: number[] = [], seen = new Float32Array(INPUTS)
   let count = 0
   for (const r of list) { starts.push(count); count += r.count }
   const find = (i: number): [Recording, number] => {
@@ -39,7 +41,8 @@ export function joinRecordings(list: Recording[]): Samples {
     count,
     inputsAt(i) {
       const [r, k] = find(i)
-      return r.inputs.subarray(k * INPUTS, (k + 1) * INPUTS)
+      seen.set(r.inputs.subarray(k * INPUTS, (k + 1) * INPUTS))
+      return maskInputs(seen, sensors)
     },
     steer: i => action(i, 0),
     pedal: i => action(i, 1)
@@ -65,9 +68,9 @@ export function addCopyGradient(policy: Net, set: Samples, samples: number[], st
 
 /** Learns until the samples it does not see stop getting better, or until the time is up. */
 export function copyDrives(
-  nets: Nets, list: Recording[], rng: () => number, timeIsUp: () => boolean
+  nets: Nets, list: Recording[], sensors: Sensors, rng: () => number, timeIsUp: () => boolean
 ): { error: number; batches: number } {
-  const { policy, logStd } = nets, set = joinRecordings(list), adam = new Adam(policy.paramList(), LEARNING_RATE)
+  const { policy, logStd } = nets, set = joinRecordings(list, sensors), adam = new Adam(policy.paramList(), LEARNING_RATE)
   const train: number[] = [], heldBack: number[] = []
   for (let k = 0; k < set.count; k++) {
     (Math.floor(k / BLOCK) % HELD_BACK_EVERY === HELD_BACK_EVERY - 1 ? heldBack : train).push(k)

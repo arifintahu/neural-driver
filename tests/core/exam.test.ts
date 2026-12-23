@@ -6,8 +6,9 @@ import { createNets, weightsOf } from '../../src/core/pilot'
 import type { Setup } from '../../src/core/practice'
 import { driveByScript } from '../../src/core/scriptedDriver'
 import type { Drive } from '../../src/core/drive'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
-const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
 
 it('an untrained AI scores below 20%', () => {
   for (let seed = 1; seed <= 5; seed++) {

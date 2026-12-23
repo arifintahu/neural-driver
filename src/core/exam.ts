@@ -35,7 +35,7 @@ function roadFor(spec: RouteSpec): Drive {
 }
 const startOn = (spec: RouteSpec, car: CarSpec) => driveOn(roadFor(spec), car, false)
 
-export const runExam = (w: Weights, setup: Setup): Exam => examine(createPilot(w), setup)
+export const runExam = (w: Weights, setup: Setup): Exam => examine(createPilot(w, setup.sensors), setup)
 
 export function examine(driver: Driver, { type, weather, obstacles, car: id }: Setup): Exam {
   const car = carById(id)

@@ -1,7 +1,7 @@
 // An AI as a file: for keeping, sharing, and for the ready-made drivers.
 
 import type { Weights } from '../core/pilot'
-import { isStudent, type Student } from '../core/student'
+import { readStudent, type Student } from '../core/student'
 
 const KIND = 'neural-driver-ai'
 
@@ -18,7 +18,7 @@ export function importAi(text: string): Student | 'oldVersion' | 'notAnAi' {
     if (kind === undefined && file.layers && file.inSize) return 'oldVersion'
     if (kind !== KIND) return 'notAnAi'
     const student = { ...file, latest: weights(file.latest), best: weights(file.best) }
-    return isStudent(student) ? student : 'notAnAi'
+    return readStudent(student) ?? 'notAnAi'
   } catch {
     return 'notAnAi'
   }

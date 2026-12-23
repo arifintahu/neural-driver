@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { carById } from '../core/cars'
 import type { Drive } from '../core/drive'
 import { createPilot, type Weights } from '../core/pilot'
+import { DEFAULT_SENSORS } from '../core/sensors'
 import { OWN_CARS } from '../core/practice'
 import type { Refusal, Taught } from '../core/recording'
 import { locate, type RouteSpec } from '../core/route'
@@ -278,9 +279,9 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       enter('driving')
     },
     setDrivers(d) {
-      mine = createPilot(d.mine)
+      mine = createPilot(d.mine, DEFAULT_SENSORS)
       mineCanFinish = d.mineCanFinish
-      readyMade = d.readyMade && createPilot(d.readyMade)
+      readyMade = d.readyMade && createPilot(d.readyMade, DEFAULT_SENSORS)
     },
     swap() {
       if (phase !== 'driving') return

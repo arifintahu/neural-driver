@@ -3,9 +3,10 @@ import type { Exam } from '../../src/core/exam'
 import { rng } from '../../src/core/math'
 import { createNets, weightsOf } from '../../src/core/pilot'
 import type { Setup } from '../../src/core/practice'
-import { afterCopy, afterLesson, canFinish, createStudent, hasTried, raceWon, retest, type Student } from '../../src/core/student'
+import { afterCopy, afterLesson, canFinish, createStudent, hasTried, raceWon, readStudent, retest, type Student } from '../../src/core/student'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
-const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
 const weights = (seed: number) => weightsOf(createNets(rng(seed)))
 const exam = (score: number, over: Partial<Exam> = {}): Exam =>
   ({ score, finished: score === 1 ? 5 : 2, obstaclesPassed: 0, full: null, ...over })
@@ -137,4 +138,44 @@ it('a new type starts with the given weights and no scores', () => {
   expect(snow).toMatchObject({ route: 'snow', bestExam: null, lessons: 0, scores: [], milestones: [], drivesTaught: 0 })
   expect(snow.latest).toBe(from)
   expect(snow.best).toBe(from)
+})
+
+describe('sensors', () => {
+  const tried = { ...lessons(start(), [0.9, 0.8]), setup }
+  const saved = (over: object) => ({ ...tried, setup: { ...setup, sensors: 'all', ...over } })
+  const noRadar = { ...setup, sensors: { ...DEFAULT_SENSORS, radar: false } }
+
+  it('others count as not tried, and test both versions again', () => {
+    expect(hasTried(tried, { ...setup, sensors: { ...DEFAULT_SENSORS } })).toBe(true)
+    expect(hasTried(tried, noRadar)).toBe(false)
+    let tested = 0
+    const after = retest(tried, noRadar, w => { tested++; return exam(w === tried.best ? 0.5 : 0.2) })
+    expect(tested).toBe(2)
+    expect(after).toMatchObject({ setup: noRadar, bestExam: { score: 0.5 }, latestScore: 0.2, lessons: 2 })
+    expect([after.best, after.latest]).toEqual([tried.best, tried.latest])
+  })
+
+  it('an AI from before the sensor screen keeps its results in clear weather', () => {
+    const read = readStudent(saved({}))!
+    expect(read).toEqual(tried)
+    expect(hasTried(read, setup)).toBe(true)
+  })
+
+  it('and is tested again in any other weather, whatever is switched on', () => {
+    for (const weather of ['rain', 'fog', 'night'] as const) {
+      const read = readStudent(saved({ weather, car: 'suv' }))!
+      expect(read.setup!.car).toBe('suv')
+      for (const close of [true, false]) {
+        expect(hasTried(read, { ...setup, weather, car: 'suv', sensors: { ...DEFAULT_SENSORS, close } })).toBe(false)
+      }
+      // It is saved and read once more before it is tested.
+      expect(readStudent(read)).toEqual(read)
+    }
+  })
+
+  it('must be on or off', () => {
+    expect(readStudent(tried)).toEqual(tried)
+    expect(readStudent({ ...tried, setup: null })).toEqual({ ...tried, setup: null })
+    for (const sensors of ['some', undefined, { ...DEFAULT_SENSORS, lidar: 'yes' }]) expect(readStudent(saved({ sensors }))).toBeNull()
+  })
 })

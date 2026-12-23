@@ -74,6 +74,14 @@ it('finds the AI, drives and best times saved by phase 2', async () => {
   expect(later.best).toEqual({ [on(3)]: [9, 18, 27, 36] })
 })
 
+it('finds an AI saved by phase 3, and does not call it damaged', async () => {
+  const setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'suv', sensors: 'all' }
+  await write('values', { ...student, setup }, 'student:coast')
+  const { students, problem } = await (await openStorage(factory)).load()
+  expect(problem).toBe('none')
+  expect(students.coast!.setup).toEqual({ ...setup, sensors: { lidar: true, camera: true, radar: true, close: false } })
+})
+
 it('saving the snow AI leaves the coast AI alone, and remembers which one was trained last', async () => {
   const storage = await openStorage(factory)
   await storage.saveStudent(student, true)

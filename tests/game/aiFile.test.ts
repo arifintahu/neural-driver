@@ -5,6 +5,7 @@ import { createNets, weightsOf } from '../../src/core/pilot'
 import { afterLesson, createStudent } from '../../src/core/student'
 import { exportAi, importAi } from '../../src/game/aiFile'
 import { Engine, type EngineConfig } from '../../src/nd/engine'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const student = afterLesson(createStudent(rng(1), 'coast'), weightsOf(createNets(rng(2))), {
   score: 1, finished: 5, obstaclesPassed: 4, full: { finished: true, time: 201.5, setbacks: 1 }
@@ -52,7 +53,7 @@ it('accepts an AI saved by phase 2', () => {
 })
 
 it('carries its route type, and rejects an unknown car, weather or type', () => {
-  const setup = { type: 'snow', weather: 'night', obstacles: 'lots', car: 'suv', sensors: 'all' } as const
+  const setup = { type: 'snow', weather: 'night', obstacles: 'lots', car: 'suv', sensors: DEFAULT_SENSORS } as const
   const snow = { ...student, route: 'snow' as const, setup }
   expect(importAi(exportAi(snow))).toEqual(snow)
   for (const over of [{ type: 'moon' }, { weather: 'hail' }, { car: 'tank' }, { type: 'coast' }]) {

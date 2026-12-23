@@ -12,9 +12,10 @@ import type { Weights } from '../src/core/pilot'
 import { createStudent, type Student } from '../src/core/student'
 import type { RouteType } from '../src/core/route'
 import { createTraining, runLesson } from '../src/core/training'
+import { DEFAULT_SENSORS } from '../src/core/sensors'
 
 const LESSONS = 10, LONG = 30, KEPT = 0.85, SEEDS = [1, 2, 3, 4, 5], NEEDED = 4, MOST_BATCHES = 2000
-const COAST: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const COAST: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
 
 function cleanDrive(seed: number, { type, weather, obstacles, car }: Setup): Recording {
   for (let s = seed; ; s++) {

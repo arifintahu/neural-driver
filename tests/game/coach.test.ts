@@ -8,6 +8,7 @@ import { FIRST_CHOICE, type Choice } from '../../src/game/choice'
 import type { ReadyMade } from '../../src/game/readyMade'
 import type { Loaded } from '../../src/game/storage'
 import type { FromWorker, Start } from '../../src/practice/messages'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const road = FIRST_CHOICE
 const onType = (type: RouteType): Choice => ({ car: 'jeep', route: { type, seed: 8, weather: 'rain', obstacles: 'lots' } })
@@ -47,7 +48,7 @@ it('saves a taught drive and copies it first', () => {
   coach.teach(drive, road)
   expect(saved.drives).toEqual([drive])
   expect(starts[0]).toMatchObject({ teach: true, drives: [drive], own: road.route, speed: 16 })
-  expect(starts[0].setup).toEqual({ type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' })
+  expect(starts[0].setup).toEqual({ type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS })
 })
 
 it('keeps and saves what practice reports', () => {
@@ -156,7 +157,7 @@ describe('one AI for each kind of road', () => {
     const coach = make({ drives: [drive, driveOn('snow')], students: { coast: taught } })
     coach.practise(onType('snow'))
     expect(starts[0]).toMatchObject({ teach: true, drives: [driveOn('snow')], own: onType('snow').route })
-    expect(starts[0].setup).toEqual({ type: 'snow', weather: 'rain', obstacles: 'lots', car: 'jeep', sensors: 'all' })
+    expect(starts[0].setup).toEqual({ type: 'snow', weather: 'rain', obstacles: 'lots', car: 'jeep', sensors: DEFAULT_SENSORS })
     expect(coach.student().route).toBe('snow')
     coach.select('forest')
     expect(coach.canPractise()).toBe(false)

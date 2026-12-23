@@ -25,7 +25,7 @@ it('records what was seen and done, 50 times a second', () => {
   expect(recording.count).toBe(d.steps)
   expect(recording.inputs).toHaveLength(d.steps * 35)
   expect(recording.actions).toHaveLength(d.steps * 2)
-  expect([recording.version, recording.car, recording.route]).toEqual([1, 'crossover', d.route.spec])
+  expect([recording.version, recording.car, recording.route]).toEqual([2, 'crossover', d.route.spec])
   expect([cutSeconds, cutFor]).toEqual([0, []])
   // The car stands still at first, and the script goes at full throttle.
   expect(recording.inputs[30]).toBe(0)
@@ -94,4 +94,12 @@ it('accepts a drive saved by phase 2, and every road and car, but nothing unknow
   for (const change of [{ type: 'moon' }, { weather: 'hail' }, { seed: NaN }]) {
     expect(isRecording({ ...old, route: { ...old.route, ...change } })).toBe(false)
   }
+})
+
+it('refuses an old drive in fog, because it saw through it', () => {
+  const list = { inputs: new Float32Array(35), actions: new Float32Array(2) }
+  const saved = (version: number, weather: string) =>
+    isRecording({ version, car: 'suv', count: 1, route: { type: 'coast', seed: 1, weather, obstacles: 'some' }, ...list })
+  expect([saved(1, 'clear'), saved(1, 'rain'), saved(1, 'fog')]).toEqual([true, true, false])
+  expect([saved(2, 'clear'), saved(2, 'fog'), saved(3, 'clear')]).toEqual([true, true, false])
 })
