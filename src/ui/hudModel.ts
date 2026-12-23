@@ -7,17 +7,17 @@ export type HudModel = { time: string; speed: number; progress: number; clean: b
 
 const PUT_BACK_FOR = 2
 
-export function hudModel(d: Drive): HudModel {
+export function hudModel(d: Drive, aiStuck = false): HudModel {
   return {
     time: formatTime(totalTime(d)),
     speed: Math.round(Math.abs(d.car.u) * 3.6),
     progress: clamp((d.place.s - d.route.startS) / (d.route.finishS - d.route.startS), 0, 1),
     clean: isCleanSoFar(d),
-    notice: notice(d)
+    notice: aiStuck ? { title: 'Your AI is stuck here', detail: 'Press T to take the wheel.' } : notice(d)
   }
 }
 
-export const isCleanSoFar = (d: Drive) => d.penalty === 0 && d.stepsOnRoad >= 0.98 * d.steps
+export const isCleanSoFar = (d: Drive) => !d.swapped && d.penalty === 0 && d.stepsOnRoad >= 0.98 * d.steps
 
 function notice(d: Drive): Notice | null {
   const last = d.events[d.events.length - 1]
