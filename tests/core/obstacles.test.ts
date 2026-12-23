@@ -1,8 +1,9 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { MIN_GAP, narrowestGap, placeObstacles, type Obstacle } from '../../src/core/obstacles'
-import { buildRoute, pointAt, type RouteSpec } from '../../src/core/route'
+import { buildRoute, pointAt, ROUTE_TYPES, type RouteSpec, type RouteType } from '../../src/core/route'
 
-const road = (seed: number, obstacles: RouteSpec['obstacles']) => buildRoute({ type: 'coast', seed, weather: 'clear', obstacles })
+const road = (seed: number, obstacles: RouteSpec['obstacles'], type: RouteType = 'coast') =>
+  buildRoute({ type, seed, weather: 'clear', obstacles })
 
 it('always leaves a gap, and keeps the left lane free', () => {
   for (let seed = 1; seed <= 200; seed++) {
@@ -42,4 +43,39 @@ it('places cones and roadworks, the same for the same seed', () => {
   const a = placeObstacles(road(5, 'lots')), b = placeObstacles(road(5, 'lots'))
   expect(a).toEqual(b)
   expect(new Set(a.groups.map(g => g.kind))).toEqual(new Set(['cones', 'roadworks']))
+})
+
+describe.each(ROUTE_TYPES)('%s', type => {
+  it.each(['some', 'lots'] as const)('200 roads keep a gap of 2.8 m on the left, with %s obstacles', setting => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = road(seed, setting, type), { items } = placeObstacles(r)
+      expect(items.length).toBeGreaterThan(0)
+      expect(narrowestGap(r, items)).toBeGreaterThanOrEqual(MIN_GAP)
+      for (const o of items) {
+        expect(o.offset - o.r).toBeGreaterThanOrEqual(-r.half + MIN_GAP + 0.1 - 1e-9)
+        expect(o.offset).toBeLessThanOrEqual(r.half)
+      }
+    }
+  }, 60000)
+
+  it('only has its own kinds', () => {
+    const own = { coast: ['cones', 'roadworks'], circuit: ['cones'], forest: ['log', 'rocks'], snow: ['drift', 'rocks'] }
+    const kinds = new Set<string>()
+    for (let seed = 1; seed <= 20; seed++) for (const g of placeObstacles(road(seed, 'lots', type)).groups) kinds.add(g.kind)
+    expect([...kinds].sort()).toEqual(own[type])
+  })
+})
+
+it('the circuit has the same cones on every lap', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const r = road(seed, 'lots', 'circuit'), { items, groups } = placeObstacles(r), n = items.length / 3
+    expect(groups.length % 3).toBe(0)
+    for (let i = 0; i < n; i++) for (const lap of [1, 2]) {
+      const first = items[i], later = items[i + lap * n]
+      expect([later.offset, later.r]).toEqual([first.offset, first.r])
+      expect(later.s).toBeCloseTo(first.s + lap * 1500, 6)
+      expect(Math.hypot(later.x - first.x, later.z - first.z)).toBeLessThan(1e-6)
+      expect(first.s).toBeGreaterThanOrEqual(r.startS + 100)
+    }
+  }
 })

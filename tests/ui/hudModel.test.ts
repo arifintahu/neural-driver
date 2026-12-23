@@ -82,3 +82,15 @@ it('is not a clean drive once the AI had the wheel', () => {
   d.swapped = true
   expect(hudModel(d).clean).toBe(false)
 })
+
+it.each([
+  ['forest', 'rocks', 'Rocks'], ['forest', 'log', 'Fallen log'], ['snow', 'drift', 'Snowdrift'], ['circuit', 'cones', 'Cones']
+] as const)('on the %s warns about %s', (type, kind, name) => {
+  let seed = 1
+  const make = () => createDrive({ type, seed, weather: 'clear', obstacles: 'lots' }, CROSSOVER, true)
+  let drive = make()
+  while (seed < 20 && !drive.obstacles.groups.some(g => g.kind === kind)) { seed++; drive = make() }
+  drive.status = 'driving'
+  drive.place = { ...drive.place, s: drive.obstacles.groups.find(g => g.kind === kind)!.fromS - 58 }
+  expect(hudModel(drive).notice).toEqual({ title: `${name}, 60 m`, detail: 'Keep left' })
+})
