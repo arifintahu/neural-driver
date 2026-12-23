@@ -16,6 +16,7 @@
     "test:fast": "vitest run --exclude \"**/learning.test.ts\"",
     "check:world": "vite-node scripts/check-world.ts",
     "check:learning": "vite-node scripts/check-learning.ts",
+    "check:sensors": "vite-node scripts/check-sensors.ts",
     "train:driver": "vite-node scripts/train-driver.ts --",
     "test:watch": "vitest --exclude \"**/learning.test.ts\""
   },
