@@ -26,7 +26,11 @@ export function createKeyboard(target: EventTarget): Keyboard {
     if (e.ctrlKey || e.altKey || e.metaKey) return
     const focused = (e.target as Element | null)?.tagName
     if (focused === 'INPUT' || focused === 'TEXTAREA' || focused === 'SELECT') return
-    if (focused === 'BUTTON' && e.code === 'Space') return
+    if (focused === 'BUTTON' && e.code === 'Space') {
+      // Held for the handbrake since before the button appeared. Letting go must not press it.
+      if (e.repeat) e.preventDefault()
+      return
+    }
     if (HELD[e.code]) {
       down.add(e.code)
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()

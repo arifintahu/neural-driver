@@ -88,7 +88,7 @@ export function createGroundView(scene: THREE.Scene, route: Route, ground: Groun
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
   /** A tile that was found to be under the sea is remembered as null. */
   const tiles = new Map<string, { tx: number; tz: number; mesh: THREE.Mesh | null }>()
-  let started = false
+  const last = new THREE.Vector3(Infinity, 0, 0)
 
   const build = (tx: number, tz: number) => {
     const centre = ground.near((tx + 0.5) * TILE, (tz + 0.5) * TILE)
@@ -121,11 +121,13 @@ export function createGroundView(scene: THREE.Scene, route: Route, ground: Groun
         }
       }
       // Building a tile takes a few milliseconds, so while driving do one per frame, nearest first.
+      // At the start, and when the car jumps back there, the player would see the gaps, so build them all.
+      const jumped = last.distanceTo(p) > TILE
+      last.copy(p)
       wanted.sort((a, b) => a.away - b.away)
-      for (const { tx, tz } of started ? wanted.slice(0, 1) : wanted) {
+      for (const { tx, tz } of jumped ? wanted : wanted.slice(0, 1)) {
         tiles.set(`${tx},${tz}`, { tx, tz, mesh: build(tx, tz) })
       }
-      started = true
 
       for (const [key, { tx, tz, mesh }] of tiles) {
         if (Math.hypot(tx - cx, tz - cz) <= reach + 1.5) continue

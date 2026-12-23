@@ -60,3 +60,11 @@ it('stops page scrolling and removes its listeners', () => {
   t.dispatchEvent(key('keydown', 'ArrowUp'))
   expect(kb.raw().up).toBe(false)
 })
+
+it('does not press a button with a Space that was already held for the handbrake', () => {
+  const button = Object.assign(new EventTarget(), { tagName: 'BUTTON' })
+  createKeyboard(button)
+  const held = key('keydown', 'Space', { repeat: true })
+  button.dispatchEvent(held)
+  expect(held.defaultPrevented).toBe(true)
+})
