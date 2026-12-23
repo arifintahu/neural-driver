@@ -71,3 +71,14 @@ it('is clean until a crash or too much grass', () => {
   resetCar(d, 'reset')
   expect(hudModel(d).clean).toBe(false)
 })
+
+it('says when the AI is stuck, before anything else', () => {
+  d.wrongWay = true
+  expect(hudModel(d, true).notice).toEqual({ title: 'Your AI is stuck here', detail: 'Press T to take the wheel.' })
+})
+
+it('is not a clean drive once the AI had the wheel', () => {
+  expect(hudModel(d).clean).toBe(true)
+  d.swapped = true
+  expect(hudModel(d).clean).toBe(false)
+})

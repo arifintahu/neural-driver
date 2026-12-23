@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   clampLogStd, entropyOf, logProbOf, LOG_STD_MAX, LOG_STD_MIN, sampleAction
-} from '../../src/nd/ppo'
+} from '../../src/core/ppo'
 
 const HALF_LOG_2PI = 0.5 * Math.log(2 * Math.PI)
 

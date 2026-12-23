@@ -40,6 +40,10 @@ export type Drive = {
   help: boolean
   /** The player's input after smoothing, before driving help. */
   input: Input
+  /** What reached the car in the last step, driving help included. */
+  applied: Input
+  /** The AI drove a part of it, or the player took over from the AI. */
+  swapped: boolean
 }
 
 const START_OFFSET = -2
@@ -48,22 +52,32 @@ const OFF_ROUTE = 6
 const TIP_TIME = 0.3
 const NO_INPUT: Input = { steer: 0, throttle: 0, brake: 0, handbrake: 0 }
 
+type Road = Pick<Drive, 'route' | 'ground' | 'obstacles'>
+
 export function createDrive(spec: RouteSpec, carSpec: CarSpec, help: boolean): Drive {
-  const route = buildRoute(spec), ground = createGround(route)
-  const car = createCar(pointAt(route, route.startS, START_OFFSET))
-  const place = locate(route, car.x, car.z, -1)
+  const route = buildRoute(spec)
+  return driveOn({ route, ground: createGround(route), obstacles: placeObstacles(route) }, carSpec, help)
+}
+
+/** A new drive on a road that exists already, because building one is slow. */
+export function driveOn(
+  { route, ground, obstacles }: Road, carSpec: CarSpec, help: boolean,
+  s = route.startS, offset = START_OFFSET, turned = 0
+): Drive {
+  const at = pointAt(route, s, offset), car = createCar({ ...at, heading: at.heading + turned })
+  const place = locate(route, car.x, car.z, Math.round(s / route.ds))
   followGround(car, carSpec, (x, z) => ground.height(x, z, place.i))
   return {
-    route, ground, obstacles: placeObstacles(route), spec: carSpec, car, prev: { ...car }, place,
+    route, ground, obstacles, spec: carSpec, car, prev: { ...car }, place,
     status: 'waiting', time: 0, penalty: 0, events: [], sections: [], steps: 0, stepsOnRoad: 0,
-    wrongWay: false, wrongFor: 0, roadS: route.startS, help, input: { ...NO_INPUT }
+    wrongWay: false, wrongFor: 0, roadS: s, help, input: { ...NO_INPUT }, applied: { ...NO_INPUT }, swapped: false
   }
 }
 
 export const totalTime = (d: Drive) => d.time + d.penalty
 
 export const isClean = (d: Drive) =>
-  d.status === 'finished' && d.penalty === 0 && d.stepsOnRoad >= 0.98 * d.steps
+  d.status === 'finished' && !d.swapped && d.penalty === 0 && d.stepsOnRoad >= 0.98 * d.steps
 
 /** Advances the drive by one step of DT. Takes key presses, or finished input from a driver. */
 export function stepDrive(d: Drive, raw: RawInput | Input): DriveEvent | null {
@@ -85,6 +99,7 @@ export function stepDrive(d: Drive, raw: RawInput | Input): DriveEvent | null {
     input = d.help ? applyHelp(d.input, car, spec, route, d.place, mu) : d.input
   }
 
+  d.applied = input
   stepCar(car, spec, input, { mu, loose: !onRoad, slope: Math.tan(car.pitch) }, DT)
   d.place = locate(route, car.x, car.z, d.place.i)
   followGround(car, spec, (x, z) => d.ground.height(x, z, d.place.i))

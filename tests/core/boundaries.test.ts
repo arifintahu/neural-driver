@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { expect, it } from 'vitest'
 
-const FORBIDDEN = /from '(three|react)|\.\.\/(view|ui|game)|Math\.random|\b(document|window)\./
+const FORBIDDEN = /from '(three|react)|\.\.\/(view|ui|game|practice)|Math\.random|\b(document|window)\./
 const sources = import.meta.glob<string>('../../src/core/**/*.ts', { query: '?raw', import: 'default', eager: true })
 
 it('core stays free of the DOM, rendering and unseeded randomness', () => {

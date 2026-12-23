@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react'
-import type { Drive } from '../core/drive'
-import type { Route } from '../core/route'
+import { useEffect, useRef } from 'react'
+import type { Input } from '../core/vehicle'
 import type { Game } from '../game/game'
 import { hudModel } from './hudModel'
+import { aiDoing, gapModel } from './raceModel'
+import { RouteMap } from './RouteMap'
 
 export function Hud({ game }: { game: Game }) {
-  const drive = game.drive(), { clean, notice } = hudModel(drive)
+  const drive = game.drive(), { clean, notice } = hudModel(drive, game.aiStuck())
+  const pilot = game.pilot(), ghost = game.ghost(), gap = gapModel(game.gap(), game.rival())
   const time = useRef<HTMLElement>(null), speed = useRef<HTMLElement>(null)
 
   // Time and speed change on every frame, so they skip React.
@@ -23,9 +25,18 @@ export function Hud({ game }: { game: Game }) {
 
   return (
     <div className="hud">
-      <div className="card time">
-        <span>Coast road</span>
-        <strong ref={time} />
+      <div className="hud-left">
+        <div className="card time">
+          <span>Coast road</span>
+          <strong ref={time} />
+        </div>
+        {gap && (
+          <div className="card blue">
+            <span>{gap.title}</span>
+            {gap.detail && <strong>{gap.detail}</strong>}
+          </div>
+        )}
+        {pilot === 'ai' && <Doing input={drive.applied} />}
       </div>
 
       {notice && (
@@ -47,7 +58,10 @@ export function Hud({ game }: { game: Game }) {
       </button>
 
       <div className="hud-bottom">
-        <RouteMap drive={drive} />
+        <RouteMap
+          route={drive.route} label="Map of the road with the cars"
+          dots={[...(ghost ? [{ i: ghost.place.i, who: 'ai' as const }] : []), { i: drive.place.i, who: pilot }]}
+        />
         {clean && (
           <div className="card clean">
             <strong>
@@ -56,15 +70,45 @@ export function Hud({ game }: { game: Game }) {
               </svg>
               Clean drive so far
             </strong>
-            <span>No crashes and on the road.</span>
+            <span>You can teach it to your AI when you finish.</span>
           </div>
         )}
       </div>
 
-      <div className="speed">
+      {/* Without the blur, the space bar would press this button and not the handbrake. */}
+      <button
+        type="button" className={`button swap ${pilot === 'ai' ? 'primary' : 'ai'}`}
+        onClick={e => { e.currentTarget.blur(); game.swap() }}
+      >
+        {pilot === 'ai' ? 'Take the wheel' : 'Let AI drive'} <kbd>T</kbd>
+      </button>
+
+      <div className={pilot === 'ai' ? 'speed ai' : 'speed'}>
         <strong ref={speed} />
         <span>km/h</span>
       </div>
+    </div>
+  )
+}
+
+function Doing({ input }: { input: Input }) {
+  const { steering, pedals, steer, pedal } = aiDoing(input)
+  return (
+    <div className="card blue doing">
+      <strong>What the AI is doing</strong>
+      <span>Steering: {steering}</span>
+      <Bar value={steer} />
+      <span>Pedals: {pedals}</span>
+      <Bar value={pedal} />
+    </div>
+  )
+}
+
+/** From the middle to the left or right, for -1 to 1. */
+function Bar({ value }: { value: number }) {
+  return (
+    <div className="bar" aria-hidden="true">
+      <i style={{ left: `${50 + Math.min(0, value) * 50}%`, width: `${Math.abs(value) * 50}%` }} />
     </div>
   )
 }
@@ -77,32 +121,4 @@ function WarningSign() {
       <circle cx="30" cy="41" r="3" fill="var(--ink)" />
     </svg>
   )
-}
-
-const MAP = { width: 268, height: 148, edge: 26 }
-
-function RouteMap({ drive }: { drive: Drive }) {
-  const { route, place } = drive
-  const map = useMemo(() => fitMap(route), [route])
-  const [x, y] = map.at(place.i)
-  return (
-    <svg className="map" viewBox={`0 0 ${MAP.width} ${MAP.height}`} role="img" aria-label="Map of the road with your position">
-      <polyline points={map.line} fill="none" stroke="#5d6b77" strokeWidth="8" strokeLinejoin="round" strokeLinecap="round" />
-      <polyline points={map.line} fill="none" stroke="#fff" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x} cy={y} r="8" fill="var(--you)" stroke="#fff" strokeWidth="3" />
-    </svg>
-  )
-}
-
-/** The road runs from left to right, and the sea side is at the bottom. */
-function fitMap(route: Route) {
-  const along = Array.from(route.z), across = Array.from(route.x, x => -x)
-  const minA = Math.min(...along), maxA = Math.max(...along), minC = Math.min(...across), maxC = Math.max(...across)
-  const scale = Math.min((MAP.width - MAP.edge * 2) / (maxA - minA), (MAP.height - MAP.edge * 2) / (maxC - minC))
-  const at = (i: number) => [
-    MAP.width / 2 + (along[i] - (minA + maxA) / 2) * scale,
-    MAP.height / 2 + (across[i] - (minC + maxC) / 2) * scale
-  ]
-  const line = along.map((_, i) => i).filter(i => i % 10 === 0).map(i => at(i).map(v => v.toFixed(1)).join(',')).join(' ')
-  return { at, line }
 }

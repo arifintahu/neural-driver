@@ -1,5 +1,5 @@
 import { EngineConfig } from '../../nd/engine'
-import { Act, Init, LayerSpec } from '../../nd/net'
+import { Act, Init, LayerSpec } from '../../core/net'
 
 export type Layout = 'a' | 'b' | 'c'
 export type Tab = 'net' | 'train' | 'sensors' | 'world'

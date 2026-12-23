@@ -1,0 +1,123 @@
+// The player's AI: its newest and its best version, and what it has achieved.
+
+import { isBetter, type Exam } from './exam'
+import { createNets, isUsable, weightsOf, type Weights } from './pilot'
+import type { Setup } from './practice'
+
+export type Milestone = {
+  kind: 'obstacle' | 'fullRoute' | 'noCrash' | 'fasterThanItself' | 'fasterThanYou'
+  /** 0 when it came straight from the player's drive, before any lesson. */
+  lesson: number
+  /** How much faster, for `fasterThanItself`. */
+  seconds?: number
+}
+export type Student = {
+  version: 1
+  route: 'coast'
+  setup: Setup | null
+  lessons: number
+  /** Lessons since the last taught drive. */
+  sinceTeaching: number
+  /** Practice attempts. */
+  runs: number
+  drivesTaught: number
+  latest: Weights
+  best: Weights
+  bestExam: Exam | null
+  /** Score of `latest`. */
+  latestScore: number | null
+  /** Time of its fastest full road. */
+  fastest: number | null
+  badLessons: number
+  /** One score per lesson. */
+  scores: number[]
+  milestones: Milestone[]
+  /** Version of the ready-made driver it started from. */
+  copiedFrom: number | null
+}
+
+const BAD = 0.15, MOST_BAD_LESSONS = 3
+
+export function createStudent(rng: () => number): Student {
+  const blank = weightsOf(createNets(rng))
+  return {
+    version: 1, route: 'coast', setup: null, lessons: 0, sinceTeaching: 0, runs: 0, drivesTaught: 0,
+    latest: blank, best: blank, bestExam: null, latestScore: null, fastest: null, badLessons: 0,
+    scores: [], milestones: [], copiedFrom: null
+  }
+}
+
+export const canFinish = (s: Student) => s.bestExam?.full?.finished ?? false
+
+export const afterCopy = (s: Student, w: Weights, exam: Exam): Student =>
+  tested({ ...s, drivesTaught: s.drivesTaught + 1, sinceTeaching: 0, badLessons: 0 }, w, exam)
+
+export function afterLesson(s: Student, w: Weights, exam: Exam, runs: number): Student {
+  const next = { ...s, lessons: s.lessons + 1, sinceTeaching: s.sinceTeaching + 1, runs: s.runs + runs }
+  if (!isUsable(w)) return backToBest(next)
+  const after = tested({ ...next, scores: [...s.scores, exam.score] }, w, exam)
+  const badLessons = exam.score < after.bestExam!.score - BAD ? s.badLessons + 1 : 0
+  return badLessons >= MOST_BAD_LESSONS ? backToBest(after) : { ...after, badLessons }
+}
+
+/** On a changed setup the old test results mean nothing, so both versions are tested again. */
+export function retest(s: Student, setup: Setup, exam: (w: Weights) => Exam): Student {
+  if (!s.bestExam || JSON.stringify(s.setup) === JSON.stringify(setup)) return { ...s, setup }
+  const latest = exam(s.latest), best = exam(s.best), latestWins = isBetter(latest, best)
+  const bestExam = latestWins ? latest : best
+  return {
+    ...s, setup, bestExam, best: latestWins ? s.latest : s.best, latestScore: latest.score, badLessons: 0,
+    fastest: bestExam.full?.finished ? bestExam.full.time : null
+  }
+}
+
+export const raceWon = (s: Student): Student => ({ ...s, milestones: reach(s, 'fasterThanYou') })
+
+const backToBest = (s: Student): Student =>
+  ({ ...s, latest: s.best, latestScore: s.bestExam?.score ?? null, badLessons: 0 })
+
+function tested(s: Student, w: Weights, exam: Exam): Student {
+  if (!isUsable(w)) return backToBest(s)
+  const next = { ...s, latest: w, latestScore: exam.score }
+  if (!s.bestExam || isBetter(exam, s.bestExam)) Object.assign(next, { best: w, bestExam: exam })
+
+  if (exam.obstaclesPassed > 0) next.milestones = reach(next, 'obstacle')
+  if (!exam.full?.finished) return next
+  next.milestones = reach(next, 'fullRoute')
+  if (exam.full.setbacks === 0) next.milestones = reach(next, 'noCrash')
+  const { time } = exam.full
+  if (s.fastest !== null && s.fastest - time >= 0.1) {
+    next.milestones = [
+      ...next.milestones.filter(m => m.kind !== 'fasterThanItself'),
+      { kind: 'fasterThanItself', lesson: next.lessons, seconds: s.fastest - time }
+    ]
+  }
+  next.fastest = Math.min(s.fastest ?? Infinity, time)
+  return next
+}
+
+/** The milestones with one more, unless it was reached before. */
+const reach = (s: Student, kind: Milestone['kind']): Milestone[] =>
+  s.milestones.some(m => m.kind === kind) ? s.milestones : [...s.milestones, { kind, lesson: s.lessons }]
+
+const KINDS = ['obstacle', 'fullRoute', 'noCrash', 'fasterThanItself', 'fasterThanYou']
+
+/** Checks an AI that comes from storage or from a file. */
+export function isStudent(x: unknown): x is Student {
+  if (typeof x !== 'object' || x === null) return false
+  const s = x as Student
+  const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0
+  const orNull = (n: unknown, check: (n: any) => boolean) => n === null || check(n)
+  const share = (n: unknown) => number(n) && (n as number) <= 1
+  const setup = (v: Setup) => v?.type === 'coast' && v.weather === 'clear' && v.car === 'crossover' && v.sensors === 'all'
+    && ['none', 'some', 'lots'].includes(v.obstacles)
+  const exam = (e: Exam) => share(e?.score) && number(e.finished) && number(e.obstaclesPassed)
+    && orNull(e.full, f => typeof f?.finished === 'boolean' && number(f.time) && number(f.setbacks))
+  return s.version === 1 && s.route === 'coast' && isUsable(s.latest) && isUsable(s.best)
+    && [s.lessons, s.sinceTeaching, s.runs, s.drivesTaught, s.badLessons].every(number)
+    && orNull(s.latestScore, share) && orNull(s.fastest, number) && orNull(s.copiedFrom, number)
+    && orNull(s.setup, setup) && orNull(s.bestExam, exam)
+    && Array.isArray(s.scores) && s.scores.every(share)
+    && Array.isArray(s.milestones) && s.milestones.every(m =>
+      KINDS.includes(m?.kind) && number(m.lesson) && (m.seconds === undefined || number(m.seconds)))
+}

@@ -1,13 +1,13 @@
 // Orchestrates eight parallel cars, PPO rollout collection, and chunked updates.
 
-import { Adam, clipGlobalNorm, Init, LayerSpec, Net, randn } from './net'
+import { Adam, clipGlobalNorm, Init, LayerSpec, Net, randn } from '../core/net'
 import { arcAdvance, buildTrack, lateral, nearest, Track } from './track'
 import { Cone, ConeField, generateCones, mulberry32 } from './world'
 import { CAR_RADIUS, Car, readSensors, SensorCfg, spawnCar, stepCar } from './car'
 import {
   ACT_DIM, Batch, clampLogStd, computeGAE, logProbOf, LOG_STD_INIT,
   policyMean, ppoGrads, RolloutBuffer, sampleAction
-} from './ppo'
+} from '../core/ppo'
 
 export const CARS = 8
 export const EPISODE_CAP = 1200

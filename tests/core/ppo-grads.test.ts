@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { Net } from '../../src/nd/net'
-import { mulberry32 } from '../../src/nd/world'
-import { Batch, PPOHyper, policyMean, ppoGrads } from '../../src/nd/ppo'
-import { logProbOf } from '../../src/nd/ppo'
+import { Net } from '../../src/core/net'
+import { rng as seeded } from '../../src/core/math'
+import { Batch, PPOHyper, policyMean, ppoGrads } from '../../src/core/ppo'
+import { logProbOf } from '../../src/core/ppo'
 
 const OBS = 5
 const HP: PPOHyper = { clip: 0.2, valueCoef: 0.5, entCoef: 0.01 }
@@ -31,9 +31,9 @@ function makeBatch(rng: () => number, policy: Net, logStd: Float32Array, shiftLo
 
 /** Central finite differences over every parameter, compared to the analytic gradient. */
 function checkGradients(shiftLogpOld: number, mixedSigns: boolean, seed: number) {
-  const rng = mulberry32(seed)
-  const policy = new Net(OBS, [{ units: 7, act: 'tanh' }, { units: 2, act: 'linear' }], 'he')
-  const value = new Net(OBS, [{ units: 7, act: 'tanh' }, { units: 1, act: 'linear' }], 'he')
+  const rng = seeded(seed)
+  const policy = new Net(OBS, [{ units: 7, act: 'tanh' }, { units: 2, act: 'linear' }], 'he', seeded(1))
+  const value = new Net(OBS, [{ units: 7, act: 'tanh' }, { units: 1, act: 'linear' }], 'he', seeded(2))
   const logStd = Float32Array.from([Math.log(0.5), Math.log(0.35)])
   const logStdGrad = new Float32Array(2)
   const batch = makeBatch(rng, policy, logStd, shiftLogpOld, mixedSigns)
@@ -100,9 +100,9 @@ describe('ppoGrads', () => {
   })
 
   it('reports a clip fraction of zero when ratios are all one', () => {
-    const rng = mulberry32(31)
-    const policy = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 2, act: 'linear' }], 'he')
-    const value = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 1, act: 'linear' }], 'he')
+    const rng = seeded(31)
+    const policy = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 2, act: 'linear' }], 'he', seeded(1))
+    const value = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 1, act: 'linear' }], 'he', seeded(2))
     const logStd = Float32Array.from([Math.log(0.5), Math.log(0.5)])
     const batch = makeBatch(rng, policy, logStd, 0, true)
     const st = ppoGrads(policy, value, logStd, new Float32Array(2), batch, HP)
@@ -112,9 +112,9 @@ describe('ppoGrads', () => {
 
   it('drives the policy toward actions with positive advantage', () => {
     // One sample, positive advantage: a gradient step must raise its log-probability.
-    const rng = mulberry32(41)
-    const policy = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 2, act: 'linear' }], 'he')
-    const value = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 1, act: 'linear' }], 'he')
+    const rng = seeded(41)
+    const policy = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 2, act: 'linear' }], 'he', seeded(1))
+    const value = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 1, act: 'linear' }], 'he', seeded(2))
     const logStd = Float32Array.from([Math.log(0.5), Math.log(0.5)])
     const mean = new Float32Array(2)
     const o = new Float32Array(OBS)
@@ -139,9 +139,9 @@ describe('ppoGrads', () => {
   })
 
   it('reports a positive value loss when predictions miss the return', () => {
-    const rng = mulberry32(51)
-    const policy = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 2, act: 'linear' }], 'he')
-    const value = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 1, act: 'linear' }], 'he')
+    const rng = seeded(51)
+    const policy = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 2, act: 'linear' }], 'he', seeded(1))
+    const value = new Net(OBS, [{ units: 6, act: 'tanh' }, { units: 1, act: 'linear' }], 'he', seeded(2))
     const logStd = Float32Array.from([Math.log(0.5), Math.log(0.5)])
     const batch = makeBatch(rng, policy, logStd, 0, false)
     batch.ret.fill(10)
