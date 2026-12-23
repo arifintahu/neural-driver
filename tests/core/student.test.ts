@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest'
+import type { Exam } from '../../src/core/exam'
+import { rng } from '../../src/core/math'
+import { createNets, weightsOf } from '../../src/core/pilot'
+import type { Setup } from '../../src/core/practice'
+import { afterCopy, afterLesson, canFinish, createStudent, raceWon, retest, type Student } from '../../src/core/student'
+
+const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const weights = (seed: number) => weightsOf(createNets(rng(seed)))
+const exam = (score: number, over: Partial<Exam> = {}): Exam =>
+  ({ score, finished: score === 1 ? 5 : 2, obstaclesPassed: 0, full: null, ...over })
+const full = (time: number, setbacks = 0) => exam(1, { full: { finished: true, time, setbacks } })
+const start = () => createStudent(rng(1))
+/** One lesson per score, each with its own weights. */
+const lessons = (s: Student, scores: number[]) =>
+  scores.reduce((s, score, i) => afterLesson(s, weights(100 + i), exam(score), 10), s)
+
+it('starts blank', () => {
+  expect(start()).toMatchObject({ lessons: 0, runs: 0, drivesTaught: 0, scores: [], milestones: [], bestExam: null, latestScore: null })
+  expect(canFinish(start())).toBe(false)
+})
+
+it('counts drives, lessons and practice runs, and does not change what it was given', () => {
+  const first = start()
+  const taught = afterCopy(first, weights(2), exam(0.4))
+  expect(first.drivesTaught).toBe(0)
+  expect(taught).toMatchObject({ drivesTaught: 1, sinceTeaching: 0, lessons: 0, latestScore: 0.4, scores: [] })
+  const later = lessons(taught, [0.5, 0.6])
+  expect(later).toMatchObject({ lessons: 2, sinceTeaching: 2, runs: 20, latestScore: 0.6, scores: [0.5, 0.6] })
+  expect(taught.scores).toEqual([])
+  expect(afterCopy(later, weights(3), exam(0.7))).toMatchObject({ drivesTaught: 2, sinceTeaching: 0, lessons: 2 })
+})
+
+describe('never getting worse', () => {
+  it('returns to the best after three bad lessons, not two', () => {
+    const best = lessons(start(), [0.9]), two = lessons(best, [0.5, 0.5])
+    expect(two.best).toBe(best.latest)
+    expect(two.latest).not.toBe(two.best)
+    const three = lessons(best, [0.5, 0.5, 0.5])
+    expect(three.latest).toBe(best.best)
+    expect(three.badLessons).toBe(0)
+    expect(three.scores).toEqual([0.9, 0.5, 0.5, 0.5])
+    expect(three.latestScore).toBe(0.9)
+  })
+
+  it('a good lesson resets the count', () => {
+    const s = lessons(start(), [0.9, 0.5, 0.5, 0.85, 0.5, 0.5])
+    expect(s.latest).not.toBe(s.best)
+  })
+
+  it('16 points below is bad and 14 is not', () => {
+    expect(lessons(start(), [0.9, 0.74]).badLessons).toBe(1)
+    expect(lessons(start(), [0.9, 0.76]).badLessons).toBe(0)
+  })
+
+  it('broken weights never become latest or best', () => {
+    const good = lessons(start(), [0.4]), broken = weights(5)
+    broken.policy[0][0] = NaN
+    const after = afterLesson(good, broken, exam(1), 10)
+    expect(after.latest).toBe(good.best)
+    expect(after.best).toBe(good.best)
+    expect(after).toMatchObject({ lessons: 2, scores: [0.4], latestScore: 0.4 })
+    expect(afterCopy(good, broken, exam(1)).latest).toBe(good.best)
+  })
+
+  it('a slower full run does not replace the best at the same score', () => {
+    const fast = afterLesson(start(), weights(2), full(200), 1)
+    expect(afterLesson(fast, weights(3), full(210), 1).best).toBe(fast.best)
+    expect(afterLesson(fast, weights(3), full(190), 1).best).not.toBe(fast.best)
+    expect(canFinish(fast)).toBe(true)
+  })
+
+  it('a changed setup tests both versions and keeps the better one', () => {
+    const s = { ...lessons(start(), [0.9, 0.8]), setup }
+    let tested = 0
+    const same = retest(s, { ...setup }, () => { tested++; return exam(0.1) })
+    expect(tested).toBe(0)
+    expect(same.best).toBe(s.best)
+    const lots = retest(s, { ...setup, obstacles: 'lots' }, w => { tested++; return exam(w === s.latest ? 0.6 : 0.3) })
+    expect(tested).toBe(2)
+    expect(lots.best).toBe(s.latest)
+    expect(lots.bestExam!.score).toBe(0.6)
+    expect(lots.setup!.obstacles).toBe('lots')
+  })
+
+  it('an untested AI only takes over the setup', () => {
+    expect(retest(start(), setup, () => { throw new Error('no test needed') }).setup).toEqual(setup)
+  })
+})
+
+describe('milestones', () => {
+  it('each appears once, with its lesson', () => {
+    let s = afterLesson(start(), weights(1), exam(0.3), 1)
+    expect(s.milestones).toEqual([])
+    s = afterLesson(s, weights(2), exam(0.5, { obstaclesPassed: 3 }), 1)
+    s = afterLesson(s, weights(3), full(230, 2), 1)
+    s = afterLesson(s, weights(4), full(230, 0), 1)
+    s = afterLesson(s, weights(5), full(230, 0), 1)
+    s = raceWon(raceWon(s))
+    expect(s.milestones).toEqual([
+      { kind: 'obstacle', lesson: 2 }, { kind: 'fullRoute', lesson: 3 },
+      { kind: 'noCrash', lesson: 4 }, { kind: 'fasterThanYou', lesson: 5 }
+    ])
+  })
+
+  it('a faster time replaces the older one', () => {
+    let s = afterLesson(start(), weights(1), full(230, 1), 1)
+    s = afterLesson(s, weights(2), full(229.95, 1), 1)
+    expect(s.milestones.some(m => m.kind === 'fasterThanItself')).toBe(false)
+    s = afterLesson(s, weights(3), full(228, 1), 1)
+    s = afterLesson(s, weights(4), full(225, 1), 1)
+    const faster = s.milestones.filter(m => m.kind === 'fasterThanItself')
+    expect(faster).toHaveLength(1)
+    expect(faster[0].lesson).toBe(4)
+    expect(faster[0].seconds).toBeCloseTo(3, 5)
+  })
+})

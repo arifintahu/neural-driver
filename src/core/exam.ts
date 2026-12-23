@@ -1,0 +1,76 @@
+// Tests of the AI, without exploration: five roads of 1 km, then one full-length road.
+
+import { CROSSOVER } from './cars'
+import { createDrive, driveOn, resetCar, stepDrive, totalTime, type Drive } from './drive'
+import { createPilot, type Weights } from './pilot'
+import type { Setup } from './practice'
+import type { RouteSpec } from './route'
+import { createStuckWatch } from './stuckWatch'
+import type { Input } from './vehicle'
+
+export const TEST_SEEDS = [901, 902, 903, 904, 905], FULL_SEED = 906
+export const MOST_SETBACKS = 10, LONGEST_RUN = 480
+
+/** `time` includes penalties. */
+export type FullRun = { finished: boolean; time: number; setbacks: number }
+export type Exam = {
+  /** Mean distance on the five test roads, 0..1. */
+  score: number
+  /** How many of them were finished. */
+  finished: number
+  obstaclesPassed: number
+  full: FullRun | null
+}
+type Driver = (d: Drive) => Input
+
+const TEST_LENGTH = 1000
+
+const roads = new Map<string, Drive>()
+/** Test roads are used after every lesson, so they are built once. */
+function roadFor(spec: RouteSpec): Drive {
+  const key = JSON.stringify([spec.type, spec.seed, spec.weather, spec.obstacles])
+  let road = roads.get(key)
+  if (!road) roads.set(key, road = createDrive(spec, CROSSOVER, false))
+  return road
+}
+const startOn = (spec: RouteSpec) => driveOn(roadFor(spec), CROSSOVER, false)
+
+export const runExam = (w: Weights, setup: Setup): Exam => examine(createPilot(w), setup)
+
+export function examine(driver: Driver, { type, weather, obstacles }: Setup): Exam {
+  let distance = 0, finished = 0, obstaclesPassed = 0
+  for (const seed of TEST_SEEDS) {
+    const d = startOn({ type, seed, weather, obstacles }), stuck = createStuckWatch()
+    const from = d.place.s
+    let furthest = from
+    // The first setback ends the road, and so does standing still.
+    while (furthest < from + TEST_LENGTH && !stepDrive(d, driver(d)) && !stuck.step(d) && d.time < LONGEST_RUN) {
+      furthest = Math.max(furthest, d.place.s)
+    }
+    distance += Math.min(TEST_LENGTH, furthest - from)
+    if (furthest >= from + TEST_LENGTH) finished++
+    obstaclesPassed += d.obstacles.groups.filter(g => g.toS < furthest).length
+  }
+  return {
+    score: distance / (TEST_LENGTH * TEST_SEEDS.length), finished, obstaclesPassed,
+    full: finished === TEST_SEEDS.length ? runFull(driver, { type, seed: FULL_SEED, weather, obstacles }) : null
+  }
+}
+
+/** A whole road by the rules of the game: setbacks cost time, and the drive goes on. */
+export function runFull(driver: Driver, spec: RouteSpec): FullRun {
+  const d = startOn(spec), stuck = createStuckWatch()
+  const setbacks = () => d.events.filter(e => e.kind !== 'finish').length
+  while (d.status !== 'finished' && setbacks() <= MOST_SETBACKS && totalTime(d) < LONGEST_RUN) {
+    stepDrive(d, driver(d))
+    if (stuck.step(d)) resetCar(d, 'reset')
+  }
+  return { finished: d.status === 'finished', time: totalTime(d), setbacks: setbacks() }
+}
+
+/** Compares the score first, then whether the full road was finished, then the time. */
+export function isBetter(a: Exam, b: Exam): boolean {
+  if (Math.abs(a.score - b.score) > 0.005) return a.score > b.score
+  if (!a.full?.finished) return false
+  return !b.full?.finished || a.full.time < b.full.time
+}
