@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeGAE, Lane, RolloutBuffer } from '../../src/nd/ppo'
+import { computeGAE, Lane, RolloutBuffer } from '../../src/core/ppo'
 
 function lane(rew: number[], val: number[], opts: {
   terminated?: number[]; truncated?: number[]; bootVal?: number[]

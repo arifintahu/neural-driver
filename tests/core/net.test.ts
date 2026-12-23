@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Adam, clipGlobalNorm, Net } from '../../src/nd/net'
+import { Adam, clipGlobalNorm, Net } from '../../src/core/net'
 
 /** Deterministic LCG uniform source so net construction is reproducible across runs. */
 function seeded(s: number) {
@@ -113,7 +113,7 @@ describe('Net', () => {
   })
 
   it('paramList and gradList line up in shape and order', () => {
-    const net = new Net(3, [{ units: 5, act: 'relu' }, { units: 2, act: 'linear' }], 'xavier')
+    const net = new Net(3, [{ units: 5, act: 'relu' }, { units: 2, act: 'linear' }], 'xavier', seeded(1))
     const p = net.paramList()
     const g = net.gradList()
     expect(p.length).toBe(4)

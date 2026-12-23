@@ -6,8 +6,8 @@ export type LayerSpec = { units: number; act: Act }
 
 export const ACTS: Act[] = ['relu', 'tanh', 'sigmoid', 'linear']
 
-/** Standard normal. Takes an explicit uniform source so weight init can be seeded. */
-export function randn(rng: () => number = Math.random) {
+/** Standard normal, from an explicit uniform source so that everything can be seeded. */
+export function randn(rng: () => number) {
   let u = 0, v = 0
   while (u === 0) u = rng()
   while (v === 0) v = rng()
@@ -41,7 +41,7 @@ export class Layer {
   x: Float32Array
 
   constructor(public inSize: number, public outSize: number, public activation: Act, init: Init,
-              rng: () => number = Math.random) {
+              rng: () => number) {
     this.weights = new Float32Array(inSize * outSize)
     this.biases = new Float32Array(outSize)
     this.z = new Float32Array(outSize)
@@ -55,7 +55,7 @@ export class Layer {
     this.reinit(init, rng)
   }
 
-  reinit(init: Init, rng: () => number = Math.random) {
+  reinit(init: Init, rng: () => number) {
     const s = init === 'xavier' ? Math.sqrt(1 / this.inSize) : init === 'uniform' ? 0.5 : Math.sqrt(2 / this.inSize)
     for (let i = 0; i < this.weights.length; i++) {
       this.weights[i] = init === 'uniform' ? (rng() * 2 - 1) * s : randn(rng) * s
@@ -99,7 +99,7 @@ export class Net {
   layers: Layer[] = []
 
   constructor(public inSize: number, specs: LayerSpec[], public init: Init,
-              rng: () => number = Math.random) {
+              rng: () => number) {
     let s = inSize
     for (const sp of specs) {
       this.layers.push(new Layer(s, sp.units, sp.act, init, rng))

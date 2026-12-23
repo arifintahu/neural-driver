@@ -1,7 +1,7 @@
 // Left rail: network shape, training hyper-parameters, sensors and world config.
 import React, { useEffect, useRef, useState } from 'react'
 import { CARS, Engine } from '../../nd/engine'
-import { Act, Init } from '../../nd/net'
+import { Act, Init } from '../../core/net'
 import { ACT_OPTIONS, NDState, Preset, Scenario, Tab } from './state'
 import { chip, GLASS_BORDER, Hint, Label, MONO, Row, SegButton, Slider } from './ui'
 

@@ -2,7 +2,7 @@
 // updates once each rollout buffer fills.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CARS, Engine } from '../../nd/engine'
-import { LayerSpec } from '../../nd/net'
+import { LayerSpec } from '../../core/net'
 import { TRACKS } from '../../nd/track'
 import { drawAct, drawHist, drawNet, drawReturn, drawTrack, Overlays } from '../../nd/draw'
 import { ConfigRail } from './ConfigRail'
