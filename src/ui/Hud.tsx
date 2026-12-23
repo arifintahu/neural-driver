@@ -4,6 +4,7 @@ import type { Game } from '../game/game'
 import { hudModel } from './hudModel'
 import { aiDoing, gapModel } from './raceModel'
 import { RouteMap } from './RouteMap'
+import { SensorViews } from './SensorViews'
 
 export function Hud({ game }: { game: Game }) {
   const drive = game.drive(), { clean, notice, route, lap } = hudModel(drive, game.aiStuck())
@@ -24,7 +25,7 @@ export function Hud({ game }: { game: Game }) {
   }, [game])
 
   return (
-    <div className="hud">
+    <div className={pilot === 'ai' ? 'hud watching' : 'hud'}>
       <div className="hud-left">
         <div className="card time">
           <span>{route}</span>
@@ -50,6 +51,8 @@ export function Hud({ game }: { game: Game }) {
       )}
       {/* Without the distance, so that a screen reader says each notice once. */}
       <p className="visually-hidden" role="status">{notice && `${notice.title.split(',')[0]}. ${notice.detail}.`}</p>
+
+      {pilot === 'ai' && <SensorViews view={game.sensorView()} sensors={game.choice().sensors} onView={game.setSensorView} />}
 
       <button type="button" className="card pause" aria-label="Pause" onClick={game.pause}>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">

@@ -14,6 +14,7 @@ import type { FromWorker } from '../practice/messages'
 import { createCarModel, interpolateCar, type CarModel } from '../view/carModel'
 import { createChase, garageView } from '../view/chaseCamera'
 import { createQualityPicker, type Quality } from '../view/quality'
+import { createSensorView, type RoadView, type SensorView } from '../view/sensorView'
 import { createSlowCars, slowSpots, type SlowCars } from '../view/slowCars'
 import { createStage, type Stage } from '../view/stage'
 import { buildWorld, type World } from '../view/world'
@@ -51,6 +52,9 @@ export type Game = {
   /** Seconds, positive when the ghost is ahead. */
   gap(): number | null
   aiStuck(): boolean
+  /** What is drawn on the road while the AI drives. */
+  sensorView(): RoadView
+  setSensorView(id: RoadView): void
   /** What can be taught from the finished drive. */
   taught(): Taught | Refusal | null
   /** Shows a road for practice, with the cars that `showPractice` brings. */
@@ -84,11 +88,12 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   let watching = false, rival: Rival = null
   let choice = first, match: Match = createMatch(first, { help, mine, rival: null, watch: false }), drive = match.drive
   let practice: PracticeMotion | null = null, practiceNow: ReturnType<PracticeMotion['at']> = null
-  let stage: Stage, world: World, slowCars: SlowCars | null = null, model: CarModel, ghostModel: CarModel
+  let stage: Stage, world: World, slowCars: SlowCars | null = null, sensorView: SensorView, model: CarModel, ghostModel: CarModel
   /** Built when practice is first shown. */
   let practiceModels: CarModel[] = []
   let frameId = 0, lastFrame = 0, sinceNotify = 0
   let visible = true, turning = 0
+  let viewId: RoadView = 'road'
   /** The picture is out of date, although no time is passing. */
   let stale = true
 
@@ -138,12 +143,14 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   }
   const createView = () => {
     stage = createStage(canvas, quality)
+    sensorView = createSensorView(stage.scene)
     createModels()
     drawRoad()
     resize()
   }
   const disposeView = () => {
     disposeRoad()
+    sensorView.dispose()
     disposeModels()
     stage.dispose()
   }
@@ -196,6 +203,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       ghostModel.object.visible = Math.hypot(at.x - car.x, at.z - car.z) > 1.5
     }
     slowCars?.show(phase === 'start' || phase === 'practice' ? [] : slowSpots(drive, alpha), car, dt)
+    const watched = match.pilot() === 'ai' && (phase === 'driving' || phase === 'paused')
+    sensorView.show(watched ? viewId : 'road', { ...drive, car }, choice.sensors)
     show(car, model.object, dt)
   }
 
@@ -211,6 +220,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     if (practiceNow.jumped) chase.snap()
     const car = practiceNow.cars[practiceNow.follow]
     slowCars?.show(practiceNow.slow, car, dt)
+    sensorView.show('road', drive, choice.sensors)
     // At 16x the camera has to turn 16 times as fast as well.
     show({ ...car, u: Math.min(car.u, 20) }, practiceModels[practiceNow.follow].object, dt * Math.max(1, car.u / 20))
   }
@@ -309,6 +319,12 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     ghost: () => match.ghost(),
     gap: () => match.gap(),
     aiStuck: () => match.aiStuck(),
+    sensorView: () => viewId,
+    setSensorView(id) {
+      viewId = id
+      stale = true
+      notify()
+    },
     taught: () => match.taught(),
     practise(next) {
       newDrive(next)

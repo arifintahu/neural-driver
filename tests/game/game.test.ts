@@ -9,7 +9,7 @@ import { createStudent, type Student } from '../../src/core/student'
 import type { Choice } from '../../src/game/choice'
 import { createGame, type Game } from '../../src/game/game'
 
-const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, freed: 0, models: 0, disposed: 0, colours: [] as string[] }))
+const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, freed: 0, models: 0, disposed: 0, colours: [] as string[], view: '' }))
 vi.mock('../../src/view/stage', () => ({
   createStage: () => {
     drawing.stages++
@@ -24,6 +24,9 @@ vi.mock('../../src/view/world', () => ({
     drawing.worlds++
     return { update() {}, setQuality() {}, dispose() { drawing.freed++ } }
   }
+}))
+vi.mock('../../src/view/sensorView', () => ({
+  createSensorView: () => ({ show(id: string) { drawing.view = id }, dispose() {} })
 }))
 vi.mock('../../src/view/carModel', async original => ({
   ...await original<object>(),
@@ -226,4 +229,22 @@ it('has models for slow cars only where there are some', () => {
   expect(drawing.models).toBe(6)
   game.start(road)
   expect(drawing.models).toBe(2)
+})
+
+it('shows what a sensor sees only while the AI drives, and remembers the choice', () => {
+  game.setDrivers({ ...mine, mineCanFinish: false, readyMade: null })
+  const view = () => { frame(); return drawing.view }
+  game.setSensorView('radar')
+  expect(view()).toBe('road')
+  press('KeyT')
+  expect(view()).toBe('radar')
+  game.pause()
+  expect(view()).toBe('radar')
+  game.resume()
+  press('KeyT')
+  expect(view()).toBe('road')
+  game.practise(road)
+  expect(view()).toBe('road')
+  game.watch(road)
+  expect(view()).toBe('radar')
 })

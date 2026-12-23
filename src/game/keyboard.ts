@@ -25,7 +25,9 @@ export function createKeyboard(target: EventTarget): Keyboard {
     const e = event as KeyboardEvent
     if (e.ctrlKey || e.altKey || e.metaKey) return
     const focused = (e.target as Element | null)?.tagName
-    if (focused === 'INPUT' || focused === 'TEXTAREA' || focused === 'SELECT') return
+    // A list uses the arrows and most letters itself.
+    if (focused === 'SELECT' && e.code !== 'KeyT' && e.code !== 'Escape') return
+    if (focused === 'INPUT' || focused === 'TEXTAREA') return
     if (focused === 'BUTTON' && e.code === 'Space') {
       // Held for the handbrake since before the button appeared. Letting go must not press it.
       if (e.repeat) e.preventDefault()

@@ -1,5 +1,6 @@
 // What the AI reads: 35 numbers, always in the same places. See "Sensors" in the design.
 
+import type { CarSpec } from './cars'
 import type { Drive } from './drive'
 import { clamp, wrapPi } from './math'
 import type { Obstacle } from './obstacles'
@@ -36,13 +37,15 @@ export function maskInputs(inputs: Float32Array, on: Sensors): Float32Array {
   return inputs
 }
 
-const BEAMS = 16
-const FIELD = 195 * Math.PI / 180
-const LIDAR_RANGE = 35, CAMERA_RANGE = 50
+export const BEAMS = 16
+/** How far the lidar looks around, in radians. */
+export const FIELD = 195 * Math.PI / 180
+export const LIDAR_RANGE = 35
+const CAMERA_RANGE = 50
 export const RADAR_RANGE = 70, CLOSE_RANGE = 5
 /** The radar looks this far to each side. */
 export const RADAR_ANGLE = 10 * Math.PI / 180
-const CLOSE_RAYS = 10
+export const CLOSE_RAYS = 10
 /** Fixed, because saved AIs depend on them. */
 const HEAVIEST = 2500, WIDEST_STEER = 1.1, TOP_SPEED = 40, SIDE_RANGE = 4
 
@@ -99,7 +102,8 @@ export function radarTarget({ car, place, traffic }: Drive): { car: SlowCar; dis
   return target
 }
 
-const bodies = (d: Drive, range: number) =>
+/** Obstacles and parts of slow cars near the car. */
+export const bodies = (d: Drive, range: number) =>
   [...d.obstacles.items, ...d.traffic.flatMap(t => t.parts)].filter(o => Math.abs(o.s - d.place.s) < range)
 
 /** Distances to the nearest road edge or obstacle, from left to right. All 0 when the car is off the road. */
@@ -114,7 +118,7 @@ function lidar(d: Drive, out: Float32Array): void {
   }
 }
 
-const beamAngle = (h: number, beam: number) => h + FIELD / 2 - beam / (BEAMS - 1) * FIELD
+export const beamAngle = (h: number, beam: number) => h + FIELD / 2 - beam / (BEAMS - 1) * FIELD
 
 /** Distances from the body of the car, clockwise from the nose. */
 function closeRange(d: Drive, out: Float32Array): void {
@@ -122,14 +126,19 @@ function closeRange(d: Drive, out: Float32Array): void {
   const longest = Math.hypot(spec.length, spec.width) / 2 + CLOSE_RANGE
   const see = eyes(d, longest, bodies(d, longest + 3))
   for (let k = 0; k < CLOSE_RAYS; k++) {
-    const a = k / CLOSE_RAYS * 2 * Math.PI
-    const body = Math.min(spec.length / 2 / Math.abs(Math.cos(a)), spec.width / 2 / Math.abs(Math.sin(a)))
-    out[20 + k] = clamp((see(car.h - a) - body) / CLOSE_RANGE, 0, 1)
+    const { angle, body } = closeRay(car.h, spec, k)
+    out[20 + k] = clamp((see(angle) - body) / CLOSE_RANGE, 0, 1)
   }
 }
 
+/** Where a ray points, and how far from the middle of the car the body ends there. */
+export function closeRay(h: number, spec: CarSpec, k: number): { angle: number; body: number } {
+  const a = k / CLOSE_RAYS * 2 * Math.PI
+  return { angle: h - a, body: Math.min(spec.length / 2 / Math.abs(Math.cos(a)), spec.width / 2 / Math.abs(Math.sin(a))) }
+}
+
 /** Measures from the middle of the car to the nearest road edge or body in a direction, up to `range`. */
-function eyes({ car, route, place }: Drive, range: number, near: Obstacle[]): (a: number) => number {
+export function eyes({ car, route, place }: Drive, range: number, near: Obstacle[]): (a: number) => number {
   const { left, right } = edgesOf(route)
   const reach = Math.ceil(range / route.ds) + 1
   const from = Math.max(0, place.i - reach), to = Math.min(route.n - 1, place.i + reach)

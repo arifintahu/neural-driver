@@ -206,6 +206,14 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 .notice { top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 10px 24px 10px 16px; white-space: nowrap; }
 .notice strong { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .pause { top: 0; right: 0; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; }
+.sees { top: 0; right: 68px; width: min(716px, calc(100% - 368px)); padding: 4px; }
+.views { display: flex; gap: 4px; }
+.views button { flex: 1 1 auto; min-height: 48px; padding: 0 14px; border-radius: 8px; background: none; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.views button:hover { background: var(--mist); }
+.views button[aria-pressed='true'] { background: var(--ai); color: #fff; }
+.sees select { display: none; width: 100%; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; color: inherit; font: inherit; pointer-events: auto; }
+.sees p { padding: 10px 14px 8px; font-size: 17px; line-height: 1.35; }
+.watching .notice { top: 124px; }
 .hud-bottom { left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 12px; }
 .lap-map { display: grid; justify-items: start; gap: 12px; }
 .lap { padding: 10px 20px; font-size: 22px; font-weight: 800; }
@@ -229,6 +237,8 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .ai-strip, .route-bar { padding-inline: 24px; }
   .route-bar { gap: 12px; }
   .hud { inset: 20px; }
+  .views button { padding: 0 6px; }
+  .watching .notice { top: 152px; }
   .map { width: 210px; height: 116px; }
   .clean { width: 230px; padding: 14px; }
   .speed { width: 148px; height: 148px; border-width: 13px; }
@@ -242,6 +252,10 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 }
 
 @media (max-width: 1000px) {
+  .views { display: none; }
+  .sees { width: min(340px, calc(100% - 230px)); }
+  .sees select { display: block; }
+  .watching .notice { top: 132px; left: auto; right: 0; transform: none; }
   .routes main { grid-template-rows: auto; align-content: start; }
   .roads { display: grid; grid-template-columns: 1fr 1fr; }
   .roads label { min-height: 260px; }
