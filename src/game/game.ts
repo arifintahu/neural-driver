@@ -2,8 +2,13 @@
 
 import * as THREE from 'three'
 import { CROSSOVER } from '../core/cars'
-import { createDrive, resetCar, stepDrive, type Drive } from '../core/drive'
-import type { RouteSpec } from '../core/route'
+import type { Drive } from '../core/drive'
+import { createPilot, type Weights } from '../core/pilot'
+import { OWN_CARS } from '../core/practice'
+import type { Refusal, Taught } from '../core/recording'
+import { locate, type RouteSpec } from '../core/route'
+import type { CarState } from '../core/vehicle'
+import type { FromWorker } from '../practice/messages'
 import { createCarModel, interpolateCar, type CarModel } from '../view/carModel'
 import { createChase } from '../view/chaseCamera'
 import { createQualityPicker, type Quality } from '../view/quality'
@@ -11,25 +16,50 @@ import { createStage, type Stage } from '../view/stage'
 import { buildWorld, type World } from '../view/world'
 import { createKeyboard } from './keyboard'
 import { createClock } from './loop'
+import { createMatch, type Driver, type Match } from './match'
+import { createPracticeMotion, type PracticeMotion } from './practiceMotion'
 
-export type GamePhase = 'start' | 'driving' | 'paused' | 'finished' | 'graphicsLost'
+export type GamePhase = 'start' | 'driving' | 'paused' | 'finished' | 'practice' | 'graphicsLost'
+export type Rival = 'mine' | 'readyMade' | null
+export type Drivers = { mine: Weights; mineCanFinish: boolean; readyMade: Weights | null }
 export type Game = {
   phase(): GamePhase
   drive(): Drive
   /** Draws another road behind the start screen. */
   show(spec: RouteSpec): void
   start(spec: RouteSpec): void
+  /** Lets the player's AI drive alone. */
+  watch(spec: RouteSpec): void
+  /** Who drives from the next drive on. */
+  setDrivers(d: Drivers): void
+  /** Gives the wheel to the AI, or takes it back. */
+  swap(): void
+  pilot(): 'you' | 'ai'
+  drivenBy(): 'you' | 'ai' | 'both'
+  /** Who the ghost of this drive is. */
+  rival(): Rival
+  ghost(): Drive | null
+  /** Seconds, positive when the ghost is ahead. */
+  gap(): number | null
+  aiStuck(): boolean
+  /** What can be taught from the finished drive. */
+  taught(): Taught | Refusal | null
+  /** Shows a road for practice, with the cars that `showPractice` brings. */
+  practise(spec: RouteSpec): void
+  showPractice(m: Extract<FromWorker, { kind: 'cars' }>): void
+  practiceCars(): CarState[]
   pause(): void
   resume(): void
   restart(): void
   leave(): void
   setHelp(on: boolean): void
-  /** Called on every change of phase or road, and 10 times a second while driving. */
+  /** Called on every change of phase or road, and 10 times a second while driving or practising. */
   subscribe(fn: () => void): () => void
   dispose(): void
 }
 
-const CAR_COLOUR = '#f7a900'
+/** Yellow is always the player and blue always the AI. The paint is a bit darker, because daylight brightens it. */
+const YOUR_COLOUR = '#f7a900', AI_COLOUR = '#0a5bd3'
 const NOTIFY_EVERY = 0.1
 const sameRoad = (a: RouteSpec, b: RouteSpec) => a.type === b.type && a.seed === b.seed && a.obstacles === b.obstacles
 
@@ -39,8 +69,14 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
   let help = true
   let phase: GamePhase = 'start'
   let phaseBeforeLoss: GamePhase = 'start'
-  let drive = createDrive(first, CROSSOVER, help)
-  let stage: Stage, world: World, model: CarModel
+  let mine: Driver = () => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0 })
+  let mineCanFinish = false, readyMade: Driver | null = null
+  let watching = false, rival: Rival = null
+  let match: Match = createMatch(first, { help, mine, rival: null, watch: false }), drive = match.drive
+  let practice: PracticeMotion | null = null, practiceNow: ReturnType<PracticeMotion['at']> = null
+  let stage: Stage, world: World, model: CarModel, ghostModel: CarModel
+  /** Built when practice is first shown. */
+  let practiceModels: CarModel[] = []
   let frameId = 0, lastFrame = 0, sinceNotify = 0
   /** The picture is out of date, although no time is passing. */
   let stale = true
@@ -65,19 +101,28 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
   const drawRoad = () => { world = buildWorld(stage, drive.route, drive.ground, drive.obstacles, quality) }
   const createView = () => {
     stage = createStage(canvas, quality)
-    model = createCarModel(CROSSOVER, CAR_COLOUR)
-    stage.scene.add(model.object)
+    model = createCarModel(CROSSOVER, YOUR_COLOUR)
+    ghostModel = createCarModel(CROSSOVER, AI_COLOUR, true)
+    stage.scene.add(model.object, ghostModel.object)
+    paint()
     drawRoad()
     resize()
   }
   const disposeView = () => {
     world.dispose()
-    model.dispose()
+    for (const m of [model, ghostModel, ...practiceModels]) m.dispose()
+    practiceModels = []
     stage.dispose()
   }
-  const newDrive = (spec: RouteSpec) => {
+  const paint = () => model.setColour(match.pilot() === 'ai' ? AI_COLOUR : YOUR_COLOUR)
+  const newDrive = (spec: RouteSpec, watch = false) => {
     const redraw = !sameRoad(spec, drive.route.spec)
-    drive = createDrive(spec, CROSSOVER, help)
+    watching = watch
+    rival = watch ? null : mineCanFinish ? 'mine' : readyMade && 'readyMade'
+    match = createMatch(spec, { help, mine, rival: rival === 'mine' ? mine : rival && readyMade, watch })
+    drive = match.drive
+    practice = practiceNow = null
+    paint()
     if (redraw && phase !== 'graphicsLost') {
       world.dispose()
       drawRoad()
@@ -93,6 +138,40 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
   function draw(alpha: number, dt: number) {
     const car = interpolateCar(drive.prev, drive.car, alpha)
     model.update(car, car.u, dt)
+    model.object.visible = phase !== 'practice'
+    practiceModels.forEach(m => { m.object.visible = false })
+    const ghost = match.ghost()
+    ghostModel.object.visible = false
+    if (ghost && phase !== 'finished' && phase !== 'start') {
+      const at = interpolateCar(ghost.prev, ghost.car, alpha)
+      ghostModel.update(at, at.u, dt)
+      // Two cars in the same place flicker.
+      ghostModel.object.visible = Math.hypot(at.x - car.x, at.z - car.z) > 1.5
+    }
+    show(car, dt)
+  }
+
+  function drawPractice(now: number, dt: number) {
+    practiceNow = practice?.at(now) ?? null
+    if (!practiceNow) return draw(1, dt)
+    while (practiceModels.length < OWN_CARS) {
+      const m = createCarModel(CROSSOVER, AI_COLOUR)
+      practiceModels.push(m)
+      stage.scene.add(m.object)
+    }
+    model.object.visible = ghostModel.object.visible = false
+    practiceNow.cars.forEach((car, i) => {
+      practiceModels[i].update(car, car.u, dt)
+      practiceModels[i].object.visible = true
+    })
+    if (practiceNow.jumped) chase.snap()
+    const car = practiceNow.cars[practiceNow.follow]
+    // At 16x the camera has to turn 16 times as fast as well.
+    show({ ...car, u: Math.min(car.u, 20) }, dt * Math.max(1, car.u / 20))
+  }
+
+  /** Points the camera at a car and draws the picture. */
+  function show(car: CarState, dt: number) {
     carAt.set(car.x, car.y, car.z)
     const view = chase.update(car, drive.ground.height, dt, reducedMotion.matches)
     stage.camera.position.copy(view.position)
@@ -113,6 +192,12 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
     const elapsed = (now - lastFrame) / 1000
     lastFrame = now
     if (phase === 'graphicsLost') return
+    if (phase === 'practice') {
+      drawPractice(now, Math.min(elapsed, 0.1))
+      sinceNotify += elapsed
+      if (sinceNotify >= NOTIFY_EVERY) notify()
+      return
+    }
     if (phase !== 'driving') {
       if (stale) draw(1, 0)
       stale = false
@@ -121,9 +206,9 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
 
     const { steps, alpha } = clock.advance(elapsed)
     for (let k = 0; k < steps; k++) {
-      const event = stepDrive(drive, keyboard.raw())
+      const event = match.step(keyboard.raw())
+      if (match.over()) return enter('finished')
       if (!event) continue
-      if (event.kind === 'finish') return enter('finished')
       chase.snap()
       notify()
     }
@@ -152,10 +237,40 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
       newDrive(spec)
       enter('driving')
     },
+    watch(spec) {
+      newDrive(spec, true)
+      enter('driving')
+    },
+    setDrivers(d) {
+      mine = createPilot(d.mine)
+      mineCanFinish = d.mineCanFinish
+      readyMade = d.readyMade && createPilot(d.readyMade)
+    },
+    swap() {
+      if (phase !== 'driving') return
+      match.swap()
+      rival = null
+      paint()
+      notify()
+    },
+    pilot: () => match.pilot(),
+    drivenBy: () => match.drivenBy(),
+    rival: () => rival,
+    ghost: () => match.ghost(),
+    gap: () => match.gap(),
+    aiStuck: () => match.aiStuck(),
+    taught: () => match.taught(),
+    practise(spec) {
+      newDrive(spec)
+      practice = createPracticeMotion((x, z) => locate(drive.route, x, z, -1).s)
+      enter('practice')
+    },
+    showPractice(m) { practice?.add(m.cars, m.time, performance.now()) },
+    practiceCars: () => practiceNow?.cars ?? [],
     pause() { if (phase === 'driving') enter('paused') },
     resume() { if (phase === 'paused') enter('driving') },
     restart() {
-      newDrive(drive.route.spec)
+      newDrive(drive.route.spec, watching)
       enter('driving')
     },
     leave() {
@@ -207,8 +322,9 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
   canvas.addEventListener('webglcontextrestored', onRestored)
   keyboard.onPress(key => {
     if (key === 'pause') phase === 'driving' ? game.pause() : game.resume()
+    else if (key === 'swap') game.swap()
     else if (phase === 'driving' && drive.status === 'driving') {
-      resetCar(drive, 'reset')
+      match.reset()
       chase.snap()
       notify()
     }

@@ -3,9 +3,11 @@
 import * as THREE from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RouteSpec } from '../../src/core/route'
+import { rng } from '../../src/core/math'
+import { createNets, weightsOf } from '../../src/core/pilot'
 import { createGame, type Game } from '../../src/game/game'
 
-const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, disposed: 0 }))
+const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, disposed: 0, colours: [] as string[] }))
 vi.mock('../../src/view/stage', () => ({
   createStage: () => {
     drawing.stages++
@@ -23,7 +25,9 @@ vi.mock('../../src/view/world', () => ({
 }))
 vi.mock('../../src/view/carModel', async original => ({
   ...await original<object>(),
-  createCarModel: () => ({ object: new THREE.Group(), update() {}, dispose() {} })
+  createCarModel: () => ({
+    object: new THREE.Group(), update() {}, dispose() {}, setColour(c: string) { drawing.colours.push(c) }
+  })
 }))
 
 const road: RouteSpec = { type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' }
@@ -39,7 +43,7 @@ const press = (code: string) => win.dispatchEvent(Object.assign(new Event('keydo
 const driveFor = (frames: number) => { for (let k = 0; k < frames; k++) frame() }
 
 beforeEach(() => {
-  Object.assign(drawing, { stages: 0, worlds: 0, disposed: 0 })
+  Object.assign(drawing, { stages: 0, worlds: 0, disposed: 0, colours: [] })
   next = null
   now = 0
   win = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false }) })
@@ -96,7 +100,7 @@ it('says when the graphics are lost, and comes back paused with a new picture', 
   canvas.dispatchEvent(new Event('webglcontextrestored'))
   expect(game.phase()).toBe('paused')
   expect(game.drive().time).toBe(time)
-  expect(drawing).toEqual({ stages: 2, worlds: 2, disposed: 1 })
+  expect(drawing).toMatchObject({ stages: 2, worlds: 2, disposed: 1 })
 })
 
 it('restarts and leaves with a fresh drive on the same road', () => {
@@ -109,4 +113,60 @@ it('restarts and leaves with a fresh drive on the same road', () => {
   expect(game.phase()).toBe('start')
   expect(game.drive().route.spec).toEqual(road)
   expect(drawing.worlds).toBe(1)
+})
+
+const weights = weightsOf(createNets(rng(1)))
+const YOURS = '#f7a900', AIS = '#0a5bd3'
+
+it('races the ready-made driver until the AI can finish', () => {
+  expect(game.rival()).toBeNull()
+  game.setDrivers({ mine: weights, mineCanFinish: false, readyMade: weights })
+  game.start(road)
+  expect(game.rival()).toBe('readyMade')
+  expect(game.ghost()).not.toBeNull()
+  game.setDrivers({ mine: weights, mineCanFinish: true, readyMade: weights })
+  game.restart()
+  expect(game.rival()).toBe('mine')
+  game.setDrivers({ mine: weights, mineCanFinish: false, readyMade: null })
+  game.restart()
+  expect(game.rival()).toBeNull()
+})
+
+it('T swaps and changes the colour, but only while driving', () => {
+  game.setDrivers({ mine: weights, mineCanFinish: true, readyMade: null })
+  game.start(road)
+  press('KeyT')
+  expect(game.pilot()).toBe('ai')
+  expect(game.rival()).toBeNull()
+  expect(drawing.colours.slice(-1)).toEqual([AIS])
+  press('KeyT')
+  expect(game.pilot()).toBe('you')
+  expect(drawing.colours.slice(-1)).toEqual([YOURS])
+  game.pause()
+  press('KeyT')
+  expect(game.pilot()).toBe('you')
+})
+
+it('watches the AI, and watches again on restart', () => {
+  game.setDrivers({ mine: weights, mineCanFinish: false, readyMade: null })
+  game.watch(road)
+  driveFor(50)
+  expect(game.drive().steps).toBe(50)
+  expect(game.drivenBy()).toBe('ai')
+  game.restart()
+  expect(game.pilot()).toBe('ai')
+  game.start(road)
+  expect(game.pilot()).toBe('you')
+})
+
+it('practice goes on when the window loses focus', () => {
+  game.practise(road)
+  win.dispatchEvent(new Event('blur'))
+  expect(game.phase()).toBe('practice')
+  const cars = new Float32Array(32).fill(1)
+  game.showPractice({ kind: 'cars', time: 0, cars })
+  frame()
+  expect(game.practiceCars()).toHaveLength(4)
+  game.start(road)
+  expect(game.practiceCars()).toEqual([])
 })

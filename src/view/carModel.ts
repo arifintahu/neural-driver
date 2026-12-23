@@ -10,6 +10,7 @@ import { disposeTree } from './stage'
 export type CarModel = {
   object: THREE.Group
   update(car: CarState, speed: number, dt: number): void
+  setColour(colour: string): void
   dispose(): void
 }
 
@@ -34,7 +35,8 @@ const PROFILE_LENGTH = 4.36
 const ROOF = 1.58
 const SIDE_WINDOWS: [rear: number, front: number][] = [[-1.55, -1.12], [-1.02, -0.24], [-0.14, 0.62]]
 
-export function createCarModel(spec: CarSpec, colour: string): CarModel {
+/** A ghost is see-through and has no shadow. */
+export function createCarModel(spec: CarSpec, colour: string, ghost = false): CarModel {
   const materials = {
     paint: new THREE.MeshPhysicalMaterial({
       color: colour, roughness: 0.4, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide
@@ -100,6 +102,11 @@ export function createCarModel(spec: CarSpec, colour: string): CarModel {
     return { hub, spin, steers: axle === 1 }
   }))
 
+  if (ghost) {
+    Object.values(materials).forEach(m => Object.assign(m, { transparent: true, opacity: 0.55 }))
+    object.traverse(part => { part.castShadow = false })
+  }
+
   let lastSpeed: number | null = null
   let squat = 0, lean = 0
   return {
@@ -122,6 +129,7 @@ export function createCarModel(spec: CarSpec, colour: string): CarModel {
       const braking = pull < -1.5
       materials.tail.emissiveIntensity = braking ? 2.6 : 0.35
     },
+    setColour(next) { materials.paint.color.set(next) },
     dispose() {
       disposeTree(object)
       Object.values(materials).forEach(m => m.dispose())

@@ -9,7 +9,7 @@ import { createStuckWatch } from './stuckWatch'
 import type { Input } from './vehicle'
 
 export const TEST_SEEDS = [901, 902, 903, 904, 905], FULL_SEED = 906
-export const MOST_SETBACKS = 10, LONGEST_RUN = 480
+const MOST_SETBACKS = 10, LONGEST_RUN = 480
 
 /** `time` includes penalties. */
 export type FullRun = { finished: boolean; time: number; setbacks: number }
@@ -60,13 +60,17 @@ export function examine(driver: Driver, { type, weather, obstacles }: Setup): Ex
 /** A whole road by the rules of the game: setbacks cost time, and the drive goes on. */
 export function runFull(driver: Driver, spec: RouteSpec): FullRun {
   const d = startOn(spec), stuck = createStuckWatch()
-  const setbacks = () => d.events.filter(e => e.kind !== 'finish').length
-  while (d.status !== 'finished' && setbacks() <= MOST_SETBACKS && totalTime(d) < LONGEST_RUN) {
+  while (d.status !== 'finished' && !gaveUp(d)) {
     stepDrive(d, driver(d))
     if (stuck.step(d)) resetCar(d, 'reset')
   }
-  return { finished: d.status === 'finished', time: totalTime(d), setbacks: setbacks() }
+  return { finished: d.status === 'finished', time: totalTime(d), setbacks: setbacks(d) }
 }
+
+export const setbacks = (d: Drive) => d.events.filter(e => e.kind !== 'finish').length
+
+/** An AI that needs too long, or is put back too often, does not finish the road. */
+export const gaveUp = (d: Drive) => setbacks(d) > MOST_SETBACKS || totalTime(d) >= LONGEST_RUN
 
 /** Compares the score first, then whether the full road was finished, then the time. */
 export function isBetter(a: Exam, b: Exam): boolean {
