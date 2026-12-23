@@ -7,7 +7,7 @@ import { practiceModel, setupLine, stoppedLine, type PracticeModel } from './pra
 import { Problem } from './Problem'
 import { RouteMap } from './RouteMap'
 
-const SPEEDS: Speed[] = [1, 4, 16]
+const SPEEDS: Speed[] = [1, 4, 16, 64]
 const BETWEEN_NEWS = 10_000
 
 type Props = { game: Game; coach: Coach; onWatch: () => void; onDrive: () => void; onRetry: () => void }
@@ -32,7 +32,7 @@ export function Practice({ game, coach, onWatch, onDrive, onRetry }: Props) {
         <h2>What it has learned</h2>
         {model.learned.length > 0
           ? <ul>{model.learned.map(({ when, what }) => <li key={what}><span>{when}</span>{what}</li>)}</ul>
-          : <p>Nothing yet. The first lesson takes a few seconds.</p>}
+          : <p>Nothing yet. Your AI is on its first lesson.</p>}
         <p className="setup">{setupLine(route.spec)}</p>
       </section>
 

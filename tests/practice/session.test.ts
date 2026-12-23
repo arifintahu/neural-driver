@@ -55,17 +55,23 @@ it('without a new drive it goes straight to driving', () => {
 }, 60000)
 
 describe('speed', () => {
-  /** One update is 256 steps, so 5.12 s of driving. */
+  /** One update is 1280 steps, so 25.6 s of driving. */
   const timeToLearning = (speed: Speed) => workUntil(session(start({ speed })), () => stages().includes('learning'))
 
   it('at 1x, 1 second of clock is 50 steps, and at 4x 200', () => {
     const slow = timeToLearning(1)
-    expect(slow).toBeGreaterThan(5000)
-    expect(slow).toBeLessThan(5300)
+    expect(slow).toBeGreaterThan(25000)
+    expect(slow).toBeLessThan(26500)
     sent = []
     const fast = timeToLearning(4)
-    expect(fast).toBeGreaterThan(1240)
-    expect(fast).toBeLessThan(1360)
+    expect(fast).toBeGreaterThan(6200)
+    expect(fast).toBeLessThan(6800)
+  })
+
+  it('64x drives 64 times as fast as the clock', () => {
+    const fastest = timeToLearning(64)
+    expect(fastest).toBeGreaterThan(380)
+    expect(fastest).toBeLessThan(480)
   })
 
   it('can be changed while practising', () => {
@@ -73,15 +79,15 @@ describe('speed', () => {
     s.work()
     clock += 20
     s.setSpeed(16)
-    expect(workUntil(s, () => stages().includes('learning'))).toBeLessThan(500)
+    expect(workUntil(s, () => stages().includes('learning'))).toBeLessThan(1800)
   })
 
   it('does not catch up after a 60 second gap', () => {
     const s = session(start({ speed: 1 }))
     workUntil(s, () => clock >= 1000)
     clock += 60000
-    // Half a second at most is made up for, so there are more than 3 seconds to go.
-    expect(workUntil(s, () => stages().includes('learning'))).toBeGreaterThan(3000)
+    // Half a second at most is made up for, so there are more than 23 seconds to go.
+    expect(workUntil(s, () => stages().includes('learning'))).toBeGreaterThan(23000)
   })
 
   it('says when to call again', () => {
@@ -97,7 +103,7 @@ it('sends the four cars on the player\'s road at most 30 times a second', () => 
   const cars = () => sent.filter(m => m.kind === 'cars')
   workUntil(s, () => stages().includes('learning'), 5)
   expect(cars().length).toBeGreaterThan(4)
-  expect(cars().length).toBeLessThanOrEqual(11)
+  expect(cars().length).toBeLessThanOrEqual(51)
   expect(cars()[0].cars).toHaveLength(32)
   expect(cars()[0].cars.every(Number.isFinite)).toBe(true)
 })

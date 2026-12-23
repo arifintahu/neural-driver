@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { CROSSOVER } from '../../src/core/cars'
-import { createDrive, type Drive } from '../../src/core/drive'
+import { createDrive, DT, type Drive } from '../../src/core/drive'
 import { createKeyboardPlayer, recordDrive } from '../../src/core/keyboardPlayer'
 import { rng } from '../../src/core/math'
 import { createNets, isUsable, weightsOf } from '../../src/core/pilot'
-import { createPractice, progressReward, pullAfter, startSomewhere } from '../../src/core/practice'
+import { createPractice, HOLD, progressReward, pullAfter, startSomewhere } from '../../src/core/practice'
 import type { Taught } from '../../src/core/recording'
 import type { RouteSpec } from '../../src/core/route'
 
@@ -45,21 +45,54 @@ it('half the cars are on the player\'s road', () => {
   expect(new Set(seeds).size).toBe(5)
 })
 
-it('one update is 2,048 car steps', () => {
+it('an update needs 256 decisions, 1280 steps', () => {
   const practice = createPractice(createNets(rng(1)), road(77), [], rng(2), false)
   const calls = () => { let n = 1; while (!practice.step()) n++; return n }
-  expect(calls()).toBe(256)
+  expect(calls()).toBe(1280)
   let batches = 1
   while (!practice.learn(0)) batches++
   expect(batches).toBe(48)
-  expect(calls()).toBe(256)
+  expect(calls()).toBe(1280)
+})
+
+describe('held actions', () => {
+  const practice = () => createPractice(createNets(rng(1)), road(77), [], rng(2), false)
+
+  it('an action is held for 5 steps, and one step moves a car by one DT', () => {
+    const p = practice(), d = p.cars()[0], steers: number[] = []
+    for (let k = 0; k < 20; k++) {
+      const { time } = d
+      p.step()
+      expect(d.time - time).toBeCloseTo(DT, 9)
+      steers.push(d.applied.steer)
+    }
+    expect(HOLD).toBe(5)
+    for (let k = 1; k < 20; k++) expect(steers[k] !== steers[k - 1]).toBe(k % 5 === 0)
+  })
+
+  it('a car that crashed is replaced at once, and the new one waits for the next decision', () => {
+    const p = practice()
+    p.step()
+    const crashed = p.cars()[0]
+    crashed.car.tip = 1
+    crashed.car.roll = 2
+    crashed.spec = { ...crashed.spec, tipLimit: -1 }
+    p.step()
+    const next = p.cars()[0]
+    expect(next).not.toBe(crashed)
+    expect(p.runs()).toBe(1)
+    for (let k = 2; k < 5; k++) p.step()
+    expect(next.steps).toBe(0)
+    p.step()
+    expect(next.steps).toBe(1)
+  })
 })
 
 it('a car that makes no progress ends its attempt after 5 seconds', () => {
   const practice = createPractice(createNets(rng(1)), road(77), [], rng(2), false)
   const held = practice.cars()[0], { x, z } = held.car
   let steps = 0
-  while (practice.cars()[0] === held && steps < 256) {
+  while (practice.cars()[0] === held && steps < 300) {
     practice.step()
     Object.assign(held.car, { x, z, u: 0, v: 0, r: 0 })
     steps++
