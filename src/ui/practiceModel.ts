@@ -77,6 +77,6 @@ export const stoppedLine = (s: Student) => s.lessons === 0
 
 export function setupLine({ car, route: { type, weather, obstacles } }: Choice): string {
   const sky = weather === 'clear' ? 'clear weather' : weatherName(type, weather).toLowerCase()
-  const many = { none: 'no', some: 'some', lots: 'lots of' }[obstacles]
-  return `${ROUTE_NAMES[type]}, ${carInText(car)}, ${sky}, ${many} obstacles`
+  const met = { none: 'no obstacles', some: 'some obstacles', lots: 'lots of obstacles', traffic: 'slow cars' }[obstacles]
+  return `${ROUTE_NAMES[type]}, ${carInText(car)}, ${sky}, ${met}`
 }

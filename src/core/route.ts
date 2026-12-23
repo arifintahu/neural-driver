@@ -16,12 +16,17 @@ export type RouteSpec = {
   type: RouteType
   seed: number
   weather: Weather
-  obstacles: 'none' | 'some' | 'lots'
+  /** 'traffic' is slow cars, without anything else on the road. */
+  obstacles: 'none' | 'some' | 'lots' | 'traffic'
 }
+
+/** Slow cars need more room than the forest has. */
+export const hasTraffic = (type: RouteType) => type !== 'forest'
 
 /** Checks a road that comes from storage or from a file. */
 export const isRouteSpec = (x: RouteSpec | null | undefined): boolean =>
-  ROUTE_TYPES.includes(x?.type!) && WEATHERS.includes(x!.weather) && ['none', 'some', 'lots'].includes(x!.obstacles)
+  ROUTE_TYPES.includes(x?.type!) && WEATHERS.includes(x!.weather)
+    && ['none', 'some', 'lots', ...hasTraffic(x!.type) ? ['traffic'] : []].includes(x!.obstacles)
     && Number.isFinite(x!.seed)
 
 export type Route = {

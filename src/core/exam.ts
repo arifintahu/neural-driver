@@ -42,7 +42,7 @@ export function examine(driver: Driver, { type, weather, obstacles, car: id }: S
   let distance = 0, finished = 0, obstaclesPassed = 0
   for (const seed of TEST_SEEDS) {
     const d = startOn({ type, seed, weather, obstacles }, car), stuck = createStuckWatch()
-    const from = d.place.s
+    const from = d.place.s, slower = d.traffic.filter(t => t.s > from)
     let furthest = from
     // The first setback ends the road, and so does standing still.
     while (furthest < from + TEST_LENGTH && !stepDrive(d, driver(d)) && !stuck.step(d) && d.time < LONGEST_RUN) {
@@ -50,7 +50,7 @@ export function examine(driver: Driver, { type, weather, obstacles, car: id }: S
     }
     distance += Math.min(TEST_LENGTH, furthest - from)
     if (furthest >= from + TEST_LENGTH) finished++
-    obstaclesPassed += d.obstacles.groups.filter(g => g.toS < furthest).length
+    obstaclesPassed += d.obstacles.groups.filter(g => g.toS < furthest).length + slower.filter(t => t.s < furthest).length
   }
   return {
     score: distance / (TEST_LENGTH * TEST_SEEDS.length), finished, obstaclesPassed,

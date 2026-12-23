@@ -7,6 +7,7 @@ import { placeObstacles, type Obstacle, type ObstacleGroup, type ObstacleSet } f
 import { buildRoute, locate, pointAt, type Place, type Route, type RouteSpec } from './route'
 import { gripOn, surfaceAt } from './surface'
 import { createGround, type Ground } from './terrain'
+import { createTraffic, moveTraffic, type SlowCar } from './traffic'
 import { createCar, followGround, stepCar, type CarState, type Input } from './vehicle'
 
 export const DT = 0.02
@@ -20,6 +21,8 @@ export type Drive = {
   route: Route
   ground: Ground
   obstacles: ObstacleSet
+  /** The slow cars of this drive. */
+  traffic: SlowCar[]
   spec: CarSpec
   car: CarState
   /** The car one step earlier, for smooth drawing between steps. */
@@ -50,6 +53,7 @@ export type Drive = {
 const START_OFFSET = -2
 const CRASH_SPEED = 15 / 3.6
 const OFF_ROUTE = 6
+const ROOM_BEHIND = 8
 const TIP_TIME = 0.3
 const NO_INPUT: Input = { steer: 0, throttle: 0, brake: 0, handbrake: 0 }
 
@@ -63,13 +67,13 @@ export function createDrive(spec: RouteSpec, carSpec: CarSpec, help: boolean): D
 /** A new drive on a road that exists already, because building one is slow. */
 export function driveOn(
   { route, ground, obstacles }: Road, carSpec: CarSpec, help: boolean,
-  s = route.startS, offset = START_OFFSET, turned = 0
+  s = route.startS, offset = START_OFFSET, turned = 0, shift = 0
 ): Drive {
   const at = pointAt(route, s, offset), car = createCar({ ...at, heading: at.heading + turned })
   const place = locate(route, car.x, car.z, Math.round(s / route.ds))
   followGround(car, carSpec, (x, z) => ground.height(x, z, place.i))
   return {
-    route, ground, obstacles, spec: carSpec, car, prev: { ...car }, place,
+    route, ground, obstacles, traffic: createTraffic(route, s, shift), spec: carSpec, car, prev: { ...car }, place,
     status: 'waiting', time: 0, penalty: 0, events: [], sections: [], steps: 0, stepsOnRoad: 0,
     wrongWay: false, wrongFor: 0, roadS: s, help, input: { ...NO_INPUT }, applied: { ...NO_INPUT }, swapped: false
   }
@@ -100,6 +104,7 @@ export function stepDrive(d: Drive, raw: RawInput | Input): DriveEvent | null {
   }
 
   d.applied = input
+  moveTraffic(d.traffic, route, d.place, car.u, DT)
   stepCar(car, spec, input, { mu, loose, slope: Math.tan(car.pitch) }, DT)
   d.place = locate(route, car.x, car.z, d.place.i)
   followGround(car, spec, (x, z) => d.ground.height(x, z, d.place.i))
@@ -149,8 +154,13 @@ export function resetCar(d: Drive, reason: ResetReason): DriveEvent {
 
   let s = d.roadS
   const blocked = (o: Obstacle) => o.s > s - 3 && o.s < s + 15 && Math.abs(o.offset - START_OFFSET) - o.r < 2.4
-  while (s > d.route.startS && d.obstacles.items.some(blocked)) s -= 5
+  // A slow car also needs room to stop behind it.
+  const inTheWay = () => d.obstacles.items.some(blocked)
+    || d.traffic.some(t => t.s > s - ROOM_BEHIND && t.parts.some(p => blocked({ ...p, s: Math.max(p.s, s) })))
+  while (s > d.route.startS && inTheWay()) s -= 5
   s = Math.max(s, d.route.startS)
+  // On a circuit, one can be at the start line.
+  while (inTheWay()) s += 5
 
   const at = pointAt(d.route, s, START_OFFSET)
   d.car = createCar(at)
@@ -164,10 +174,14 @@ export function resetCar(d: Drive, reason: ResetReason): DriveEvent {
   return event
 }
 
-/** Checks the car body against nearby obstacles. True for a crash. A slow touch only blocks the car. */
-function hitsObstacle(d: Drive): boolean {
+/** Checks the car body against nearby obstacles and slow cars. True for a crash. */
+const hitsObstacle = (d: Drive) =>
+  touches(d, d.obstacles.items, 0) || d.traffic.some(t => touches(d, t.parts, t.speed))
+
+/** `speed` is how fast the obstacles move along the road. A touch at low speed only blocks the car. */
+function touches(d: Drive, obstacles: Obstacle[], speed: number): boolean {
   const { car, spec } = d
-  for (const o of d.obstacles.items) {
+  for (const o of obstacles) {
     if (Math.abs(o.s - d.place.s) > 8) continue
     const sin = Math.sin(car.h), cos = Math.cos(car.h)
     const dx = o.x - car.x, dz = o.z - car.z
@@ -176,12 +190,14 @@ function hitsObstacle(d: Drive): boolean {
     const gapAcross = across - clamp(across, -spec.width / 2, spec.width / 2)
     const gap = Math.hypot(gapAlong, gapAcross)
     if (gap >= o.r) continue
-    if (gap === 0 || Math.hypot(car.u, car.v) > CRASH_SPEED) return true
+    const turned = car.h - d.place.heading
+    const obstacleU = speed * Math.cos(turned), obstacleV = speed * Math.sin(turned)
+    if (gap === 0 || Math.hypot(car.u - obstacleU, car.v - obstacleV) > CRASH_SPEED) return true
 
     const nAlong = gapAlong / gap, nAcross = gapAcross / gap, push = o.r - gap
     car.x -= (sin * nAlong - cos * nAcross) * push
     car.z -= (cos * nAlong + sin * nAcross) * push
-    const towards = car.u * nAlong + car.v * nAcross
+    const towards = (car.u - obstacleU) * nAlong + (car.v - obstacleV) * nAcross
     if (towards > 0) {
       car.u -= towards * nAlong
       car.v -= towards * nAcross
