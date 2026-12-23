@@ -11,6 +11,7 @@ import { createPracticeClient } from '../practice/client'
 import { createBestDrives } from './bestDrives'
 import { Garage } from './Garage'
 import { Hud } from './Hud'
+import { answerTo, pageOf, PLAY } from './navigation'
 import { NoGraphics } from './NoGraphics'
 import { PauseMenu } from './PauseMenu'
 import { Practice } from './Practice'
@@ -19,7 +20,7 @@ import { Routes } from './Routes'
 import type { Page } from './TopBar'
 
 const newSeed = () => 1000 + Math.floor(Math.random() * 9000)
-const pageNow = (): Page => location.hash === '#routes' ? 'routes' : 'garage'
+const pageNow = () => pageOf(location.hash)
 
 type Parts = { game: Game; coach: Coach; storage: Storage; firstVisit: boolean }
 
@@ -36,10 +37,21 @@ export function App() {
   const [building, setBuilding] = useState(false)
 
   useEffect(() => {
-    const onHash = () => setPage(pageNow())
+    const onHash = () => {
+      const answer = answerTo(location.hash, parts?.game.phase() ?? 'start')
+      if (answer === 'stay') return
+      if (answer === 'pause') {
+        parts!.game.pause()
+        return history.forward()
+      }
+      if (location.hash === PLAY) history.replaceState(null, '', '#routes')
+      setPage(pageNow())
+      if (answer === 'leave') parts!.game.leave()
+    }
+    onHash()
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [parts])
 
   const phase = parts?.game.phase()
   useEffect(() => { parts?.game.setVisible(page === 'garage') }, [parts, page])
@@ -124,6 +136,7 @@ export function App() {
         pick(c)
         game.setDrivers(coach.drivers(c))
         run(c)
+        location.hash = PLAY
         setBuilding(false)
       }, 50)
     }
@@ -133,9 +146,11 @@ export function App() {
       coach.practise(c)
     })
     const leaveTo = (next: Page) => {
-      location.hash = next
       setPage(next)
       game.leave()
+      // The routes come right before the drive in the browser's history.
+      if (next === 'routes') history.back()
+      else history.replaceState(null, '', '#garage')
     }
     const changeRoute = () => leaveTo('routes')
 
