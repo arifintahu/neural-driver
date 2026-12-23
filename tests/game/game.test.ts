@@ -30,7 +30,7 @@ vi.mock('../../src/view/carModel', async original => ({
   createCarModel: () => {
     drawing.models++
     return {
-      object: new THREE.Group(), update() {}, dispose() { drawing.models-- }, setLamps() {}, setColour(c: string) { drawing.colours.push(c) }
+      object: new THREE.Group(), update() {}, dispose() { drawing.models-- }, setLamps() {}, setTailsInFog() {}, setColour(c: string) { drawing.colours.push(c) }
     }
   }
 }))
@@ -214,4 +214,16 @@ it('the AI drives with the chosen sensors and the ready-made driver keeps its ow
   expect(blind.ghost).toEqual(all.ghost)
   expect(other.watched).toEqual(all.watched)
   expect(other.ghost).not.toEqual(all.ghost)
+})
+
+it('has models for slow cars only where there are some', () => {
+  const traffic: Choice = { ...road, route: { ...road.route, obstacles: 'traffic' } }
+  expect(drawing.models).toBe(2)
+  game.start(traffic)
+  driveFor(5)
+  expect(drawing.models).toBe(6)
+  game.restart()
+  expect(drawing.models).toBe(6)
+  game.start(road)
+  expect(drawing.models).toBe(2)
 })

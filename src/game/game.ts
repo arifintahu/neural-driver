@@ -14,6 +14,7 @@ import type { FromWorker } from '../practice/messages'
 import { createCarModel, interpolateCar, type CarModel } from '../view/carModel'
 import { createChase, garageView } from '../view/chaseCamera'
 import { createQualityPicker, type Quality } from '../view/quality'
+import { createSlowCars, slowSpots, type SlowCars } from '../view/slowCars'
 import { createStage, type Stage } from '../view/stage'
 import { buildWorld, type World } from '../view/world'
 import type { Choice } from './choice'
@@ -83,7 +84,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   let watching = false, rival: Rival = null
   let choice = first, match: Match = createMatch(first, { help, mine, rival: null, watch: false }), drive = match.drive
   let practice: PracticeMotion | null = null, practiceNow: ReturnType<PracticeMotion['at']> = null
-  let stage: Stage, world: World, model: CarModel, ghostModel: CarModel
+  let stage: Stage, world: World, slowCars: SlowCars | null = null, model: CarModel, ghostModel: CarModel
   /** Built when practice is first shown. */
   let practiceModels: CarModel[] = []
   let frameId = 0, lastFrame = 0, sinceNotify = 0
@@ -108,7 +109,15 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     notify()
   }
 
-  const drawRoad = () => { world = buildWorld(stage, drive.route, drive.ground, drive.obstacles, quality, reducedMotion.matches) }
+  const drawRoad = () => {
+    const { route, ground } = drive
+    world = buildWorld(stage, route, ground, drive.obstacles, quality, reducedMotion.matches)
+    slowCars = route.spec.obstacles === 'traffic' ? createSlowCars(stage.scene, route.spec.weather, (x, z) => ground.height(x, z)) : null
+  }
+  const disposeRoad = () => {
+    world.dispose()
+    slowCars?.dispose()
+  }
   const newModel = (colour: string, ghost = false) => {
     const m = createCarModel(carById(choice.car), colour, ghost)
     m.setLamps(choice.route.weather === 'night')
@@ -134,7 +143,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     resize()
   }
   const disposeView = () => {
-    world.dispose()
+    disposeRoad()
     disposeModels()
     stage.dispose()
   }
@@ -155,7 +164,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       paint()
     }
     if (redraw && phase !== 'graphicsLost') {
-      world.dispose()
+      disposeRoad()
       drawRoad()
     }
     chase.snap()
@@ -186,6 +195,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       // Two cars in the same place flicker.
       ghostModel.object.visible = Math.hypot(at.x - car.x, at.z - car.z) > 1.5
     }
+    slowCars?.show(phase === 'start' || phase === 'practice' ? [] : slowSpots(drive, alpha), car, dt)
     show(car, model.object, dt)
   }
 
@@ -200,6 +210,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     })
     if (practiceNow.jumped) chase.snap()
     const car = practiceNow.cars[practiceNow.follow]
+    slowCars?.show(practiceNow.slow, car, dt)
     // At 16x the camera has to turn 16 times as fast as well.
     show({ ...car, u: Math.min(car.u, 20) }, practiceModels[practiceNow.follow].object, dt * Math.max(1, car.u / 20))
   }

@@ -14,6 +14,8 @@ export type CarModel = {
   setColour(colour: string): void
   /** Lights on, for the night. */
   setLamps(on: boolean): void
+  /** The tail lamps shine through the fog, as strongly as `opacity`. */
+  setTailsInFog(opacity: number): void
   dispose(): void
 }
 
@@ -139,6 +141,7 @@ export function createCarModel(spec: CarSpec, colour: string, ghost = false): Ca
       materials.tail.emissiveIntensity = tail
       materials.lamp.emissiveIntensity = on ? 3 : 0.9
     },
+    setTailsInFog(opacity) { Object.assign(materials.tail, { fog: false, transparent: true, opacity }) },
     setColour(next) { materials.paint.color.set(next) },
     dispose() {
       disposeTree(object)
