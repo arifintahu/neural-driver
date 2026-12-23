@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { CROSSOVER } from '../../src/core/cars'
 import { createKeyboardPlayer, recordDrive } from '../../src/core/keyboardPlayer'
 import { rng } from '../../src/core/math'
 import type { Taught } from '../../src/core/recording'
@@ -6,12 +7,12 @@ import { createStudent } from '../../src/core/student'
 import type { FromWorker, Speed, Start } from '../../src/practice/messages'
 import { createSession } from '../../src/practice/session'
 
-const { recording } = recordDrive(1010, createKeyboardPlayer(5, 0.04)).taught as Taught
+const { recording } = recordDrive({ type: 'coast', seed: 1010, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04)).taught as Taught
 let clock = 0, sent: FromWorker[] = []
 beforeEach(() => { clock = 0; sent = [] })
 
 const start = (over: Partial<Start> = {}): Start => ({
-  kind: 'start', student: createStudent(rng(1)), drives: [recording], own: recording.route,
+  kind: 'start', student: createStudent(rng(1), 'coast'), drives: [recording], own: recording.route,
   setup: { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' },
   teach: false, speed: 16, seed: 1, ...over
 })

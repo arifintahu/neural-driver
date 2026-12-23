@@ -3,6 +3,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { runExam, runFull } from '../src/core/exam'
+import { CROSSOVER } from '../src/core/cars'
 import { createKeyboardPlayer, recordDrive } from '../src/core/keyboardPlayer'
 import { rng } from '../src/core/math'
 import { createPilot, type Weights } from '../src/core/pilot'
@@ -23,13 +24,13 @@ const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 
 
 /** The numbers as they are in the file, so that the driver that was measured is the one that ships. */
 function rounded(w: Weights): Weights {
-  const file = importAi(exportAi({ ...createStudent(rng(1)), latest: w, best: w }, 5))
+  const file = importAi(exportAi({ ...createStudent(rng(1), 'coast'), latest: w, best: w }, 5))
   if (typeof file === 'string') throw new Error(file)
   return file.best
 }
 
 function measure(w: Weights): Pick<ManifestEntry, 'finishRate' | 'noCrashRate' | 'medianTime'> {
-  const runs = RELEASE_SEEDS.map(seed => runFull(createPilot(w), { type: 'coast', seed, weather: 'clear', obstacles: 'some' }))
+  const runs = RELEASE_SEEDS.map(seed => runFull(createPilot(w), { type: 'coast', seed, weather: 'clear', obstacles: 'some' }, CROSSOVER))
   const times = runs.filter(r => r.finished).map(r => r.time).sort((a, b) => a - b)
   return {
     finishRate: times.length / runs.length,
@@ -40,7 +41,7 @@ function measure(w: Weights): Pick<ManifestEntry, 'finishRate' | 'noCrashRate' |
 
 const drives: Recording[] = []
 for (let s = 5000 + seed * 100; drives.length < DRIVES; s++) {
-  const { drive, taught } = recordDrive(s, createKeyboardPlayer(5, 0.04))
+  const { drive, taught } = recordDrive({ type: 'coast', seed: s, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04))
   if (drive.penalty === 0 && typeof taught === 'object') drives.push(taught.recording)
 }
 
@@ -49,7 +50,7 @@ const released = (): ManifestEntry | null =>
   existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8'))[0] : null
 
 const r = rng(seed * 7717)
-let student = createStudent(r), best: { entry: ManifestEntry; w: Weights } | null = null
+let student = createStudent(r, 'coast'), best: { entry: ManifestEntry; w: Weights } | null = null
 const training = createTraining(student, drives, drives[0].route, setup, r)
 let checks = 0
 training.copy(() => ++checks * 100 >= MOST_BATCHES)
@@ -70,7 +71,7 @@ if (!best) throw new Error('No version finished all test roads.')
 const current = released()
 if (shouldRelease(best.entry, current)) {
   const entry = { ...best.entry, version: (current?.version ?? 0) + 1 }
-  const copy = { ...afterCopy(createStudent(rng(1)), best.w, runExam(best.w, setup)), setup, drivesTaught: 0, copiedFrom: entry.version }
+  const copy = { ...afterCopy(createStudent(rng(1), 'coast'), best.w, runExam(best.w, setup)), setup, drivesTaught: 0, copiedFrom: entry.version }
   mkdirSync(FOLDER, { recursive: true })
   writeFileSync(`${FOLDER}/${FILE}`, exportAi(copy, 5))
   writeFileSync(manifestPath, JSON.stringify([entry], null, 2) + '\n')

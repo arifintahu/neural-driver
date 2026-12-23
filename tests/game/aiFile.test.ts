@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { rng } from '../../src/core/math'
 import { createNets, weightsOf } from '../../src/core/pilot'
@@ -5,7 +6,7 @@ import { afterLesson, createStudent } from '../../src/core/student'
 import { exportAi, importAi } from '../../src/game/aiFile'
 import { Engine, type EngineConfig } from '../../src/nd/engine'
 
-const student = afterLesson(createStudent(rng(1)), weightsOf(createNets(rng(2))), {
+const student = afterLesson(createStudent(rng(1), 'coast'), weightsOf(createNets(rng(2))), {
   score: 1, finished: 5, obstaclesPassed: 4, full: { finished: true, time: 201.5, setbacks: 1 }
 }, 40)
 
@@ -44,4 +45,18 @@ it('anything else is notAnAi', () => {
     change({ scores: ['x'] }), change({ milestones: [{ kind: 'unknown', lesson: 1 }] }), change({ setup: { type: 'moon' } }),
     change({ bestExam: { score: 'x' } }), exportAi(broken)
   ]) expect(importAi(text), text.slice(0, 40)).toBe('notAnAi')
+})
+
+it('accepts an AI saved by phase 2', () => {
+  expect(importAi(readFileSync('tests/fixtures/phase-2-ai.json', 'utf8'))).toMatchObject({ route: 'coast', lessons: 1, setup: { car: 'crossover' } })
+})
+
+it('carries its route type, and rejects an unknown car, weather or type', () => {
+  const setup = { type: 'snow', weather: 'night', obstacles: 'lots', car: 'suv', sensors: 'all' } as const
+  const snow = { ...student, route: 'snow' as const, setup }
+  expect(importAi(exportAi(snow))).toEqual(snow)
+  for (const over of [{ type: 'moon' }, { weather: 'hail' }, { car: 'tank' }, { type: 'coast' }]) {
+    expect(importAi(exportAi({ ...snow, setup: { ...setup, ...over } as never }))).toBe('notAnAi')
+  }
+  expect(importAi(exportAi({ ...snow, route: 'moon' as never }))).toBe('notAnAi')
 })

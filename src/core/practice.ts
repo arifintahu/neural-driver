@@ -1,6 +1,6 @@
 // Practice: eight cars drive, and after every 256 decisions the network learns from what worked (PPO).
 
-import { CROSSOVER, type CarSpec } from './cars'
+import type { CarSpec } from './cars'
 import { addCopyGradient, joinRecordings } from './copy'
 import { createDrive, driveOn, stepDrive, type Drive } from './drive'
 import { clamp } from './math'
@@ -52,10 +52,10 @@ export function progressReward(d: Drive, advance: number, steer: number, lastSte
     - (Math.abs(d.place.offset) > d.route.half ? 0.02 : 0) - (crashed ? 1 : 0)
 }
 
-/** A moving car anywhere on the road, with 20 m clear ahead. */
+/** A moving car anywhere up to 500 m before the end of the road, with 20 m clear ahead. */
 export function startSomewhere(road: Drive, rng: () => number): Drive {
   let s: number
-  do s = 20 + rng() * 4500
+  do s = 20 + rng() * (road.route.length - 520)
   while (road.obstacles.items.some(o => o.s > s - 5 && o.s < s + 20))
   const d = driveOn(road, road.spec, false, s, -2 + (rng() - 0.5) * 3, (rng() - 0.5) * 0.2)
   d.car.u = rng() * 20
@@ -84,7 +84,7 @@ export type Practice = {
 }
 
 export function createPractice(
-  nets: Nets, own: RouteSpec, drives: Recording[], rng: () => number, justCopied: boolean
+  nets: Nets, own: RouteSpec, car: CarSpec, drives: Recording[], rng: () => number, justCopied: boolean
 ): Practice {
   const { policy, value, logStd } = nets
   const spreadGradient = new Float32Array(ACT_DIM)
@@ -93,10 +93,10 @@ export function createPractice(
   const taught = joinRecordings(drives), normal = () => randn(rng)
 
   // Building a road is slow, so every car keeps its own. Seeds above a million are never test roads.
-  const mine = createDrive(own, CROSSOVER, false)
+  const mine = createDrive(own, car, false)
   const roads = Array.from({ length: CARS }, (_, i) => i < OWN_CARS
     ? mine
-    : createDrive({ ...own, seed: 1e6 + Math.floor(rng() * 1e6) }, CROSSOVER, false))
+    : createDrive({ ...own, seed: 1e6 + Math.floor(rng() * 1e6) }, car, false))
   const begin = (i: number): Attempt =>
     ({ d: startSomewhere(roads[i], rng), stuck: createStuckWatch(), steps: 0, lastSteer: 0, discounted: 0, decision: null })
   const cars = roads.map((_, i) => begin(i))

@@ -10,12 +10,19 @@ export type RouteType = 'coast' | 'circuit' | 'forest' | 'snow'
 export type Weather = 'clear' | 'rain' | 'fog' | 'night'
 export const ROUTE_TYPES: RouteType[] = ['coast', 'circuit', 'forest', 'snow']
 
+export const WEATHERS: Weather[] = ['clear', 'rain', 'fog', 'night']
+
 export type RouteSpec = {
   type: RouteType
   seed: number
   weather: Weather
   obstacles: 'none' | 'some' | 'lots'
 }
+
+/** Checks a road that comes from storage or from a file. */
+export const isRouteSpec = (x: RouteSpec | null | undefined): boolean =>
+  ROUTE_TYPES.includes(x?.type!) && WEATHERS.includes(x!.weather) && ['none', 'some', 'lots'].includes(x!.obstacles)
+    && Number.isFinite(x!.seed)
 
 export type Route = {
   spec: RouteSpec

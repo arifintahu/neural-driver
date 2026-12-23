@@ -73,4 +73,5 @@ const TRACK_CAR: CarSpec = {
 
 /** In the order of the garage. */
 export const CARS: CarSpec[] = [SUV, MPV, JEEP, CROSSOVER, TRACK_CAR]
+export const isCarId = (id: unknown): id is CarId => CARS.some(car => car.id === id)
 export const carById = (id: CarId): CarSpec => CARS.find(car => car.id === id)!

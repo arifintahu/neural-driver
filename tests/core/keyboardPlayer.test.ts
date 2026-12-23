@@ -1,10 +1,11 @@
 // The scripted driver steers smoothly and cannot show how the car feels on a keyboard.
 
 import { expect, it } from 'vitest'
+import { CROSSOVER } from '../../src/core/cars'
 import { createKeyboardPlayer, recordDrive } from '../../src/core/keyboardPlayer'
 
 function setbacks(seed: number, reactionSteps: number): number {
-  const { drive, taught } = recordDrive(seed, createKeyboardPlayer(reactionSteps, 0.05))
+  const { drive, taught } = recordDrive({ type: 'coast', seed, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(reactionSteps, 0.05))
   expect(drive.status).toBe('finished')
   expect(taught).toHaveProperty('recording')
   return drive.events.length - 1

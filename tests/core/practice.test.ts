@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CROSSOVER } from '../../src/core/cars'
+import { carById, CROSSOVER } from '../../src/core/cars'
 import { createDrive, DT, type Drive } from '../../src/core/drive'
 import { createKeyboardPlayer, recordDrive } from '../../src/core/keyboardPlayer'
 import { rng } from '../../src/core/math'
@@ -40,13 +40,13 @@ it('every attempt starts with a clear road ahead', () => {
 })
 
 it('half the cars are on the player\'s road', () => {
-  const seeds = createPractice(createNets(rng(1)), road(77), [], rng(2), false).cars().map(d => d.route.spec.seed)
+  const seeds = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false).cars().map(d => d.route.spec.seed)
   expect(seeds.slice(0, 4)).toEqual([77, 77, 77, 77])
   expect(new Set(seeds).size).toBe(5)
 })
 
 it('an update needs 256 decisions, 1280 steps', () => {
-  const practice = createPractice(createNets(rng(1)), road(77), [], rng(2), false)
+  const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
   const calls = () => { let n = 1; while (!practice.step()) n++; return n }
   expect(calls()).toBe(1280)
   let batches = 1
@@ -56,7 +56,7 @@ it('an update needs 256 decisions, 1280 steps', () => {
 })
 
 describe('held actions', () => {
-  const practice = () => createPractice(createNets(rng(1)), road(77), [], rng(2), false)
+  const practice = () => createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
 
   it('an action is held for 5 steps, and one step moves a car by one DT', () => {
     const p = practice(), d = p.cars()[0], steers: number[] = []
@@ -89,7 +89,7 @@ describe('held actions', () => {
 })
 
 it('a car that makes no progress ends its attempt after 5 seconds', () => {
-  const practice = createPractice(createNets(rng(1)), road(77), [], rng(2), false)
+  const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
   const held = practice.cars()[0], { x, z } = held.car
   let steps = 0
   while (practice.cars()[0] === held && steps < 300) {
@@ -103,7 +103,7 @@ it('a car that makes no progress ends its attempt after 5 seconds', () => {
 })
 
 describe('learning', () => {
-  const drive = (recordDrive(1010, createKeyboardPlayer(5, 0.04)).taught as Taught).recording
+  const drive = (recordDrive({ type: 'coast', seed: 1010, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04)).taught as Taught).recording
   const update = (p: ReturnType<typeof createPractice>, pull: number) => {
     while (!p.step());
     while (!p.learn(pull));
@@ -111,7 +111,7 @@ describe('learning', () => {
 
   it('only the value network changes in the first two updates after copying', () => {
     const nets = createNets(rng(1)), before = weightsOf(nets)
-    const practice = createPractice(nets, road(1010), [drive], rng(2), true)
+    const practice = createPractice(nets, road(1010), CROSSOVER, [drive], rng(2), true)
     update(practice, 1)
     update(practice, 1)
     const after = weightsOf(nets)
@@ -124,7 +124,7 @@ describe('learning', () => {
 
   it('same seed gives the same weights', () => {
     const run = () => {
-      const nets = createNets(rng(1)), practice = createPractice(nets, road(1010), [drive], rng(2), false)
+      const nets = createNets(rng(1)), practice = createPractice(nets, road(1010), CROSSOVER, [drive], rng(2), false)
       update(practice, 1)
       update(practice, 1)
       return weightsOf(nets)
@@ -133,4 +133,15 @@ describe('learning', () => {
     expect(isUsable(first)).toBe(true)
     expect(run()).toEqual(first)
   }, 30000)
+})
+
+it('uses the chosen car on the chosen kind of road, away from its end', () => {
+  const own: RouteSpec = { type: 'forest', seed: 5, weather: 'rain', obstacles: 'lots' }
+  const p = createPractice(createNets(rng(1)), own, carById('jeep'), [], rng(2), false)
+  for (const d of p.cars()) {
+    expect(d.spec.id).toBe('jeep')
+    expect(d.route.spec).toMatchObject({ type: 'forest', weather: 'rain', obstacles: 'lots' })
+  }
+  const template = p.cars()[0], r = rng(3)
+  for (let k = 0; k < 300; k++) expect(startSomewhere(template, r).place.s).toBeLessThan(3001)
 })

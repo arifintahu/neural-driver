@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { CROSSOVER } from '../../src/core/cars'
 import { runFull } from '../../src/core/exam'
 import { createPilot } from '../../src/core/pilot'
 import { isStudent } from '../../src/core/student'
@@ -49,7 +50,7 @@ it('the shipped driver is as good as its manifest says', async () => {
   const { student, entry } = (await loadReadyMade(serve()))!
   expect(entry.finishRate).toBe(1)
   for (const seed of RELEASE_SEEDS.slice(0, 4)) {
-    const run = runFull(createPilot(student.best), { type: 'coast', seed, weather: 'clear', obstacles: 'some' })
+    const run = runFull(createPilot(student.best), { type: 'coast', seed, weather: 'clear', obstacles: 'some' }, CROSSOVER)
     expect(run.finished, `road ${seed}`).toBe(true)
   }
 }, 30000)

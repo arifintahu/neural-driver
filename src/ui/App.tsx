@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { totalTime, type Drive } from '../core/drive'
 import type { RouteSpec } from '../core/route'
+import { bestKey, type Choice } from '../game/choice'
 import { createCoach, type Coach } from '../game/coach'
 import { createGame, type Game } from '../game/game'
 import { loadReadyMade } from '../game/readyMade'
@@ -16,6 +17,8 @@ import { StartScreen } from './StartScreen'
 
 const coastRoad = (seed: number): RouteSpec => ({ type: 'coast', seed, weather: 'clear', obstacles: 'some' })
 const FIRST_ROAD = coastRoad(3)
+/** Until there is a garage. */
+const withCrossover = (route: RouteSpec): Choice => ({ car: 'crossover', route })
 const newRoad = () => coastRoad(Math.floor(Math.random() * 1e6))
 
 type Parts = { game: Game; coach: Coach; storage: Storage }
@@ -51,11 +54,11 @@ export function App() {
       const coach = createCoach({ loaded, storage, client })
       const bestDrives = createBestDrives(loaded.best, best => { void storage.saveBest(best) })
       game.setHelp(loaded.help)
-      game.setDrivers(coach.drivers())
+      game.setDrivers(coach.drivers(withCrossover(game.drive().route.spec)))
 
-      let { mine, readyMade } = coach.drivers()
+      let { mine, readyMade } = coach.drivers(withCrossover(game.drive().route.spec))
       coach.subscribe(() => {
-        const drivers = coach.drivers()
+        const drivers = coach.drivers(withCrossover(game.drive().route.spec))
         if (drivers.mine !== mine || drivers.readyMade !== readyMade) game.setDrivers(drivers)
         mine = drivers.mine
         readyMade = drivers.readyMade
@@ -66,7 +69,7 @@ export function App() {
         const drive = game.drive(), phase = game.phase()
         if (phase === 'finished' && finished.current?.drive !== drive) {
           const own = game.drivenBy() === 'you', ghost = game.ghost()
-          finished.current = { drive, best: own ? bestDrives.add(drive.route.spec.seed, drive.sections) : null }
+          finished.current = { drive, best: own ? bestDrives.add(bestKey(withCrossover(drive.route.spec)), drive.sections) : null }
           if (game.rival() === 'mine' && ghost?.status === 'finished' && totalTime(ghost) < totalTime(drive)) coach.lostRace()
         }
         if (phase !== 'practice' && phase !== 'graphicsLost') coach.stop()
@@ -96,7 +99,7 @@ export function App() {
     const drive = () => game.start(road), watch = () => game.watch(road)
     const practise = () => {
       game.practise(road)
-      coach.practise(road)
+      coach.practise(withCrossover(road))
     }
     switch (game.phase()) {
       case 'start':
@@ -117,13 +120,13 @@ export function App() {
               const taught = game.taught()
               if (!taught || typeof taught === 'string') return
               game.practise(road)
-              coach.teach(taught.recording, road)
+              coach.teach(taught.recording, withCrossover(road))
             }}
             onDrive={drive} onAgain={game.restart} onNewRoad={() => game.start(newRoad())}
           />
         )
       case 'practice':
-        return <Practice game={game} coach={coach} onWatch={watch} onDrive={drive} onRetry={() => coach.practise(road)} />
+        return <Practice game={game} coach={coach} onWatch={watch} onDrive={drive} onRetry={() => coach.practise(withCrossover(road))} />
       case 'graphicsLost':
         return <NoGraphics lost />
     }

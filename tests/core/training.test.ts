@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { CROSSOVER } from '../../src/core/cars'
 import { createKeyboardPlayer, recordDrive } from '../../src/core/keyboardPlayer'
 import { rng } from '../../src/core/math'
 import { isUsable } from '../../src/core/pilot'
@@ -8,10 +9,10 @@ import { createStudent } from '../../src/core/student'
 import { createTraining, runLesson } from '../../src/core/training'
 
 const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
-const { recording } = recordDrive(1010, createKeyboardPlayer(5, 0.04)).taught as Taught
+const { recording } = recordDrive({ type: 'coast', seed: 1010, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04)).taught as Taught
 
 it('copies, then counts lessons', () => {
-  const training = createTraining(createStudent(rng(1)), [recording], recording.route, setup, rng(2))
+  const training = createTraining(createStudent(rng(1), 'coast'), [recording], recording.route, setup, rng(2))
   training.copy(() => true)
   const copied = training.endCopy()
   expect(copied).toMatchObject({ drivesTaught: 1, lessons: 0 })
@@ -24,7 +25,7 @@ it('copies, then counts lessons', () => {
 }, 60000)
 
 it('recovers when learning breaks down', () => {
-  const student = createStudent(rng(1)), broken = structuredClone(recording)
+  const student = createStudent(rng(1), 'coast'), broken = structuredClone(recording)
   broken.actions.fill(NaN)
   const training = createTraining(student, [broken], recording.route, setup, rng(2))
   const first = runLesson(training), second = runLesson(training)
@@ -33,3 +34,8 @@ it('recovers when learning breaks down', () => {
   expect([first.lessons, second.lessons]).toEqual([1, 2])
   expect(isUsable(second.best) && isUsable(second.latest)).toBe(true)
 }, 60000)
+
+it('refuses a drive of another type', () => {
+  const snow = { ...recording, route: { ...recording.route, type: 'snow' as const } }
+  expect(() => createTraining(createStudent(rng(1), 'coast'), [snow], recording.route, setup, rng(2))).toThrow('snow')
+})

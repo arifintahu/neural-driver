@@ -4,7 +4,7 @@ import { rng } from '../../src/core/math'
 import { createStudent, type Student } from '../../src/core/student'
 import { aiLine, practiceModel, setupLine, stoppedLine } from '../../src/ui/practiceModel'
 
-const blank = createStudent(rng(1))
+const blank = createStudent(rng(1), 'coast')
 const exam = (score: number, time?: number): Exam =>
   ({ score, finished: 0, obstaclesPassed: 0, full: time ? { finished: true, time, setbacks: 0 } : null })
 const student = (over: Partial<Student>): Student => ({ ...blank, drivesTaught: 1, ...over })

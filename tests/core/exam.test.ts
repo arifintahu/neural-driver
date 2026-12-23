@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { CROSSOVER } from '../../src/core/cars'
 import { examine, isBetter, runExam, runFull, type Exam } from '../../src/core/exam'
 import { rng } from '../../src/core/math'
 import { createNets, weightsOf } from '../../src/core/pilot'
@@ -50,11 +51,11 @@ it('the full run goes on after a setback, and gives up after 10', () => {
     if (crash) turned++
     return crash ? { steer: 1, throttle: 1, brake: 0, handbrake: 0 } : driveByScript(d)
   }
-  const once = runFull(crashAt(2), route)
+  const once = runFull(crashAt(2), route, CROSSOVER)
   expect(once).toMatchObject({ finished: true, setbacks: 2 })
-  expect(runFull(crashAt(Infinity), route)).toMatchObject({ finished: false, setbacks: 11 })
+  expect(runFull(crashAt(Infinity), route, CROSSOVER)).toMatchObject({ finished: false, setbacks: 11 })
   expect(turned).toBeGreaterThan(0)
-  const still = runFull(d => d.place.s > 600 ? { steer: 0, throttle: 0, brake: 1, handbrake: 0 } : driveByScript(d), route)
+  const still = runFull(d => d.place.s > 600 ? { steer: 0, throttle: 0, brake: 1, handbrake: 0 } : driveByScript(d), route, CROSSOVER)
   expect(still).toMatchObject({ finished: false, setbacks: 11 })
 }, 30000)
 
@@ -70,3 +71,19 @@ it('prefers the score, then finishing, then the time', () => {
   expect(isBetter(exam(1, 230), exam(1, 220))).toBe(false)
   expect(isBetter(exam(0.5), exam(0.5))).toBe(false)
 })
+
+it('a test that takes 500 s still counts as finished', () => {
+  const route = { type: 'coast', seed: 906, weather: 'clear', obstacles: 'none' } as const
+  const slow = (d: Drive) => ({ ...driveByScript(d), ...(d.car.u > 8 ? { throttle: 0 } : {}) })
+  const run = runFull(slow, route, CROSSOVER)
+  expect(run).toMatchObject({ finished: true, setbacks: 0 })
+  expect(run.time).toBeGreaterThan(500)
+}, 30000)
+
+it('tests with the car and the road of the setup', () => {
+  const seen = new Set<string>()
+  const exam = examine(d => { seen.add(`${d.route.spec.type} ${d.spec.id}`); return driveByScript(d) },
+    { ...setup, type: 'snow', car: 'jeep', obstacles: 'none' })
+  expect([...seen]).toEqual(['snow jeep'])
+  expect(exam.full).toMatchObject({ finished: true, setbacks: 0 })
+}, 60000)

@@ -3,14 +3,14 @@ import type { Exam } from '../../src/core/exam'
 import { rng } from '../../src/core/math'
 import { createNets, weightsOf } from '../../src/core/pilot'
 import type { Setup } from '../../src/core/practice'
-import { afterCopy, afterLesson, canFinish, createStudent, raceWon, retest, type Student } from '../../src/core/student'
+import { afterCopy, afterLesson, canFinish, createStudent, hasTried, raceWon, retest, type Student } from '../../src/core/student'
 
 const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
 const weights = (seed: number) => weightsOf(createNets(rng(seed)))
 const exam = (score: number, over: Partial<Exam> = {}): Exam =>
   ({ score, finished: score === 1 ? 5 : 2, obstaclesPassed: 0, full: null, ...over })
 const full = (time: number, setbacks = 0) => exam(1, { full: { finished: true, time, setbacks } })
-const start = () => createStudent(rng(1))
+const start = () => createStudent(rng(1), 'coast')
 /** One lesson per score, each with its own weights. */
 const lessons = (s: Student, scores: number[]) =>
   scores.reduce((s, score, i) => afterLesson(s, weights(100 + i), exam(score), 10), s)
@@ -114,4 +114,27 @@ describe('milestones', () => {
     expect(faster[0].lesson).toBe(4)
     expect(faster[0].seconds).toBeCloseTo(3, 5)
   })
+})
+
+it('hasTried is false after a change of car, weather or obstacles', () => {
+  const s = { ...lessons(start(), [0.9]), setup }
+  expect(hasTried(s, { ...setup })).toBe(true)
+  expect(hasTried({ ...start(), setup }, setup)).toBe(false)
+  for (const change of [{ car: 'jeep' }, { weather: 'rain' }, { obstacles: 'lots' }] as const) {
+    expect(hasTried(s, { ...setup, ...change })).toBe(false)
+  }
+})
+
+it('another car is tested again before best is kept', () => {
+  const s = { ...lessons(start(), [0.9]), setup }
+  const jeep = retest(s, { ...setup, car: 'jeep' }, () => exam(0.2))
+  expect(jeep.bestExam!.score).toBe(0.2)
+  expect(afterLesson(jeep, weights(7), exam(0.5), 1).best).not.toBe(s.best)
+})
+
+it('a new type starts with the given weights and no scores', () => {
+  const from = lessons(start(), [0.9]).best, snow = createStudent(rng(1), 'snow', from)
+  expect(snow).toMatchObject({ route: 'snow', bestExam: null, lessons: 0, scores: [], milestones: [], drivesTaught: 0 })
+  expect(snow.latest).toBe(from)
+  expect(snow.best).toBe(from)
 })

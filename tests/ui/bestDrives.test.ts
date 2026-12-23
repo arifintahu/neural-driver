@@ -1,13 +1,17 @@
 import { expect, it } from 'vitest'
+import { bestKey, FIRST_CHOICE, type Choice } from '../../src/game/choice'
+import type { BestTimes } from '../../src/game/storage'
 import { compareSections, createBestDrives } from '../../src/ui/bestDrives'
+
+const on = (seed: number, car: Choice['car'] = 'crossover') => bestKey({ car, route: { ...FIRST_CHOICE.route, seed } })
 
 it('returns the best earlier drive on the same road, and keeps the fastest', () => {
   const best = createBestDrives()
-  expect(best.add(3, [10, 20, 30, 40])).toBeNull()
-  expect(best.add(3, [11, 22, 33, 44])).toEqual([10, 20, 30, 40])
-  expect(best.add(3, [9, 18, 27, 36])).toEqual([10, 20, 30, 40])
-  expect(best.add(3, [9, 18, 27, 37])).toEqual([9, 18, 27, 36])
-  expect(best.add(4, [50, 60, 70, 80])).toBeNull()
+  expect(best.add(on(3), [10, 20, 30, 40])).toBeNull()
+  expect(best.add(on(3), [11, 22, 33, 44])).toEqual([10, 20, 30, 40])
+  expect(best.add(on(3), [9, 18, 27, 36])).toEqual([10, 20, 30, 40])
+  expect(best.add(on(3), [9, 18, 27, 37])).toEqual([9, 18, 27, 36])
+  expect(best.add(on(4), [50, 60, 70, 80])).toBeNull()
 })
 
 it('compares the time spent in each section, then the whole road', () => {
@@ -22,10 +26,17 @@ it('compares the time spent in each section, then the whole road', () => {
 })
 
 it('starts from saved times and reports every new best', () => {
-  const saved: Record<number, number[]>[] = []
-  const best = createBestDrives({ 3: [10, 20, 30, 40] }, b => saved.push(b))
-  expect(best.add(3, [11, 22, 33, 44])).toEqual([10, 20, 30, 40])
+  const saved: BestTimes[] = []
+  const best = createBestDrives({ [on(3)]: [10, 20, 30, 40] }, b => saved.push(b))
+  expect(best.add(on(3), [11, 22, 33, 44])).toEqual([10, 20, 30, 40])
   expect(saved).toEqual([])
-  best.add(3, [9, 18, 27, 36])
-  expect(saved).toEqual([{ 3: [9, 18, 27, 36] }])
+  best.add(on(3), [9, 18, 27, 36])
+  expect(saved).toEqual([{ [on(3)]: [9, 18, 27, 36] }])
+})
+
+it('two cars on one road have their own best times', () => {
+  const best = createBestDrives()
+  best.add(on(3), [10, 20, 30, 40])
+  expect(best.add(on(3, 'track'), [8, 16, 24, 32])).toBeNull()
+  expect(best.add(on(3), [11, 22, 33, 44])).toEqual([10, 20, 30, 40])
 })

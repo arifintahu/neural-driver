@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 import { CROSSOVER } from '../../src/core/cars'
 import { createDrive, isClean, resetCar, stepDrive, type Drive } from '../../src/core/drive'
-import { createRecorder, type Taught } from '../../src/core/recording'
+import { createRecorder, isRecording, type Taught } from '../../src/core/recording'
 import { driveByScript } from '../../src/core/scriptedDriver'
+import phase2 from '../fixtures/phase-2-drive.json'
 import type { Input } from '../../src/core/vehicle'
 
 const make = () => createDrive({ type: 'coast', seed: 1, weather: 'clear', obstacles: 'none' }, CROSSOVER, false)
@@ -83,4 +84,14 @@ it('does not record before the clock starts', () => {
   }
   d.status = 'finished'
   expect(recorder.finish(d)).toBe('tooShort')
+})
+
+it('accepts a drive saved by phase 2, and every road and car, but nothing unknown', () => {
+  const old = { ...phase2, inputs: Float32Array.from(phase2.inputs), actions: Float32Array.from(phase2.actions) }
+  expect(isRecording(old)).toBe(true)
+  expect(isRecording({ ...old, car: 'track', route: { type: 'circuit', seed: 4, weather: 'night', obstacles: 'none' } })).toBe(true)
+  expect(isRecording({ ...old, car: 'tank' })).toBe(false)
+  for (const change of [{ type: 'moon' }, { weather: 'hail' }, { seed: NaN }]) {
+    expect(isRecording({ ...old, route: { ...old.route, ...change } })).toBe(false)
+  }
 })
