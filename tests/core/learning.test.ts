@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { CROSSOVER } from '../../src/core/cars'
 import { createKeyboardPlayer, recordDrive } from '../../src/core/keyboardPlayer'
 import { rng } from '../../src/core/math'
 import type { Setup } from '../../src/core/practice'
@@ -9,9 +10,9 @@ import { createTraining, runLesson } from '../../src/core/training'
 const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
 
 it('one drive teaches the AI to pass obstacles', () => {
-  const { recording } = recordDrive(1010, createKeyboardPlayer(5, 0.04)).taught as Taught
+  const { recording } = recordDrive({ type: 'coast', seed: 1010, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04)).taught as Taught
   const r = rng(7717)
-  let student = createStudent(r)
+  let student = createStudent(r, 'coast')
   const training = createTraining(student, [recording], recording.route, setup, r)
   let checks = 0
   training.copy(() => ++checks >= 20)

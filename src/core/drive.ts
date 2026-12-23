@@ -5,6 +5,7 @@ import { applyHelp, smoothInput, type RawInput } from './controls'
 import { clamp } from './math'
 import { placeObstacles, type Obstacle, type ObstacleGroup, type ObstacleSet } from './obstacles'
 import { buildRoute, locate, pointAt, type Place, type Route, type RouteSpec } from './route'
+import { gripOn, surfaceAt } from './surface'
 import { createGround, type Ground } from './terrain'
 import { createCar, followGround, stepCar, type CarState, type Input } from './vehicle'
 
@@ -89,8 +90,7 @@ export function stepDrive(d: Drive, raw: RawInput | Input): DriveEvent | null {
 
   const { car, route, spec } = d
   Object.assign(d.prev, car)
-  const onRoad = d.ground.surface(d.place.offset) === 'tarmac'
-  const mu = onRoad ? spec.muTarmac : spec.muLoose
+  const { mu, loose } = gripOn(surfaceAt(route, d.place.s, d.place.offset), spec, route.spec.weather)
   let input: Input
   if ('throttle' in raw) {
     d.input = input = raw
@@ -100,7 +100,7 @@ export function stepDrive(d: Drive, raw: RawInput | Input): DriveEvent | null {
   }
 
   d.applied = input
-  stepCar(car, spec, input, { mu, loose: !onRoad, slope: Math.tan(car.pitch) }, DT)
+  stepCar(car, spec, input, { mu, loose, slope: Math.tan(car.pitch) }, DT)
   d.place = locate(route, car.x, car.z, d.place.i)
   followGround(car, spec, (x, z) => d.ground.height(x, z, d.place.i))
   d.time += DT

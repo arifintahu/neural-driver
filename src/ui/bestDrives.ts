@@ -1,4 +1,4 @@
-// The fastest drive on each road.
+// The fastest drive on each road, with each car.
 
 import type { BestTimes } from '../game/storage'
 
@@ -10,11 +10,11 @@ export type SectionRow = { name: string; time: number; best: number | null }
 export function createBestDrives(initial: BestTimes = {}, onChange: (best: BestTimes) => void = () => {}) {
   const best = { ...initial }
   return {
-    /** Remembers a drive and returns the best one before it. `sections` is the total time at the end of each section. */
-    add(seed: number, sections: number[]): number[] | null {
-      const before = best[seed] ?? null
+    /** Remembers a drive and returns the best one before it. `key` comes from `bestKey`, and `sections` is the total time at the end of each section. */
+    add(key: string, sections: number[]): number[] | null {
+      const before = best[key] ?? null
       if (!before || sections[sections.length - 1] < before[before.length - 1]) {
-        best[seed] = [...sections]
+        best[key] = [...sections]
         onChange({ ...best })
       }
       return before

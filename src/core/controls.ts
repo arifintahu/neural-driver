@@ -3,6 +3,7 @@
 import type { CarSpec } from './cars'
 import { clamp } from './math'
 import type { Place, Route } from './route'
+import { roadGrip } from './surface'
 import { G, type CarState, type Input } from './vehicle'
 
 export type RawInput = { left: boolean; right: boolean; up: boolean; down: boolean; handbrake: boolean }
@@ -33,8 +34,8 @@ export function safeSpeed(route: Route, s: number, cornering: number, braking: n
   return safe
 }
 
-/** Bend speed with help, in g. Low enough that tapping the keys keeps the car on the road. */
-const HELP_CORNERING = 0.4
+/** Bend speed with help, in g, and braking, for each unit of grip. Low enough that tapping the keys keeps the car on the road. */
+const HELP_CORNERING = 0.4 / 0.95, HELP_BRAKING = 5 / 0.95
 
 export function applyHelp(
   input: Input, car: CarState, spec: CarSpec, route: Route, place: Place, mu: number
@@ -50,7 +51,9 @@ export function applyHelp(
     steer = clamp(steer + 0.6 * (slide - Math.sign(slide) * 0.08) / spec.maxSteer, -1, 1)
   }
 
-  const excess = car.u - safeSpeed(route, place.s, HELP_CORNERING * G, 5)
+  // Without ice, or help would brake on it.
+  const grip = roadGrip(route, spec)
+  const excess = car.u - safeSpeed(route, place.s, HELP_CORNERING * grip * G, HELP_BRAKING * grip)
   const brake = clamp(excess * 0.2, 0, 0.5)
   return {
     ...input, steer,

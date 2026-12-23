@@ -1,7 +1,7 @@
 // Connects the drive, the keyboard and the drawing. The screens only talk to this.
 
 import * as THREE from 'three'
-import { CROSSOVER } from '../core/cars'
+import { carById } from '../core/cars'
 import type { Drive } from '../core/drive'
 import { createPilot, type Weights } from '../core/pilot'
 import { OWN_CARS } from '../core/practice'
@@ -10,10 +10,11 @@ import { locate, type RouteSpec } from '../core/route'
 import type { CarState } from '../core/vehicle'
 import type { FromWorker } from '../practice/messages'
 import { createCarModel, interpolateCar, type CarModel } from '../view/carModel'
-import { createChase } from '../view/chaseCamera'
+import { createChase, garageView } from '../view/chaseCamera'
 import { createQualityPicker, type Quality } from '../view/quality'
 import { createStage, type Stage } from '../view/stage'
 import { buildWorld, type World } from '../view/world'
+import type { Choice } from './choice'
 import { createKeyboard } from './keyboard'
 import { createClock } from './loop'
 import { createMatch, type Driver, type Match } from './match'
@@ -25,11 +26,15 @@ export type Drivers = { mine: Weights; mineCanFinish: boolean; readyMade: Weight
 export type Game = {
   phase(): GamePhase
   drive(): Drive
-  /** Draws another road behind the start screen. */
-  show(spec: RouteSpec): void
-  start(spec: RouteSpec): void
+  /** The car and the road of the drive. */
+  choice(): Choice
+  /** Draws another road or car behind the menus. */
+  show(c: Choice): void
+  /** Whether a menu lets the player see the car. */
+  setVisible(on: boolean): void
+  start(c: Choice): void
   /** Lets the player's AI drive alone. */
-  watch(spec: RouteSpec): void
+  watch(c: Choice): void
   /** Who drives from the next drive on. */
   setDrivers(d: Drivers): void
   /** Gives the wheel to the AI, or takes it back. */
@@ -45,7 +50,7 @@ export type Game = {
   /** What can be taught from the finished drive. */
   taught(): Taught | Refusal | null
   /** Shows a road for practice, with the cars that `showPractice` brings. */
-  practise(spec: RouteSpec): void
+  practise(c: Choice): void
   showPractice(m: Extract<FromWorker, { kind: 'cars' }>): void
   practiceCars(): CarState[]
   pause(): void
@@ -61,10 +66,11 @@ export type Game = {
 /** Yellow is always the player and blue always the AI. The paint is a bit darker, because daylight brightens it. */
 const YOUR_COLOUR = '#f7a900', AI_COLOUR = '#0a5bd3'
 const NOTIFY_EVERY = 0.1
-const sameRoad = (a: RouteSpec, b: RouteSpec) => a.type === b.type && a.seed === b.seed && a.obstacles === b.obstacles
+const sameRoad = (a: RouteSpec, b: RouteSpec) =>
+  a.type === b.type && a.seed === b.seed && a.weather === b.weather && a.obstacles === b.obstacles
 
 /** Throws when the browser cannot show 3D graphics. */
-export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
+export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   let quality: Quality = 'medium'
   let help = true
   let phase: GamePhase = 'start'
@@ -72,12 +78,13 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
   let mine: Driver = () => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0 })
   let mineCanFinish = false, readyMade: Driver | null = null
   let watching = false, rival: Rival = null
-  let match: Match = createMatch(first, { help, mine, rival: null, watch: false }), drive = match.drive
+  let choice = first, match: Match = createMatch(first, { help, mine, rival: null, watch: false }), drive = match.drive
   let practice: PracticeMotion | null = null, practiceNow: ReturnType<PracticeMotion['at']> = null
   let stage: Stage, world: World, model: CarModel, ghostModel: CarModel
   /** Built when practice is first shown. */
   let practiceModels: CarModel[] = []
   let frameId = 0, lastFrame = 0, sinceNotify = 0
+  let visible = true, turning = 0
   /** The picture is out of date, although no time is passing. */
   let stale = true
 
@@ -98,31 +105,52 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
     notify()
   }
 
-  const drawRoad = () => { world = buildWorld(stage, drive.route, drive.ground, drive.obstacles, quality) }
+  const drawRoad = () => { world = buildWorld(stage, drive.route, drive.ground, drive.obstacles, quality, reducedMotion.matches) }
+  const newModel = (colour: string, ghost = false) => {
+    const m = createCarModel(carById(choice.car), colour, ghost)
+    m.setLamps(choice.route.weather === 'night')
+    stage.scene.add(m.object)
+    return m
+  }
+  const createModels = () => {
+    model = newModel(YOUR_COLOUR)
+    ghostModel = newModel(AI_COLOUR, true)
+    paint()
+  }
+  const disposeModels = () => {
+    for (const m of [model, ghostModel, ...practiceModels]) {
+      stage.scene.remove(m.object)
+      m.dispose()
+    }
+    practiceModels = []
+  }
   const createView = () => {
     stage = createStage(canvas, quality)
-    model = createCarModel(CROSSOVER, YOUR_COLOUR)
-    ghostModel = createCarModel(CROSSOVER, AI_COLOUR, true)
-    stage.scene.add(model.object, ghostModel.object)
-    paint()
+    createModels()
     drawRoad()
     resize()
   }
   const disposeView = () => {
     world.dispose()
-    for (const m of [model, ghostModel, ...practiceModels]) m.dispose()
-    practiceModels = []
+    disposeModels()
     stage.dispose()
   }
   const paint = () => model.setColour(match.pilot() === 'ai' ? AI_COLOUR : YOUR_COLOUR)
-  const newDrive = (spec: RouteSpec, watch = false) => {
-    const redraw = !sameRoad(spec, drive.route.spec)
+  const newDrive = (next: Choice, watch = false) => {
+    const redraw = !sameRoad(next.route, choice.route), otherCar = next.car !== choice.car
+    choice = next
     watching = watch
     rival = watch ? null : mineCanFinish ? 'mine' : readyMade && 'readyMade'
-    match = createMatch(spec, { help, mine, rival: rival === 'mine' ? mine : rival && readyMade, watch })
+    match = createMatch(choice, { help, mine, rival: rival === 'mine' ? mine : rival && readyMade, watch })
     drive = match.drive
     practice = practiceNow = null
-    paint()
+    if (otherCar && phase !== 'graphicsLost') {
+      disposeModels()
+      createModels()
+    } else {
+      for (const m of [model, ghostModel, ...practiceModels]) m.setLamps(choice.route.weather === 'night')
+      paint()
+    }
     if (redraw && phase !== 'graphicsLost') {
       world.dispose()
       drawRoad()
@@ -133,6 +161,13 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
   function resize() {
     stage.resize(canvas.clientWidth, canvas.clientHeight)
     stale = true
+  }
+
+  function setQuality(q: Quality) {
+    quality = q
+    stage.setQuality(quality)
+    world.setQuality(quality)
+    resize()
   }
 
   function draw(alpha: number, dt: number) {
@@ -148,17 +183,13 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
       // Two cars in the same place flicker.
       ghostModel.object.visible = Math.hypot(at.x - car.x, at.z - car.z) > 1.5
     }
-    show(car, dt)
+    show(car, model.object, dt)
   }
 
   function drawPractice(now: number, dt: number) {
     practiceNow = practice?.at(now) ?? null
     if (!practiceNow) return draw(1, dt)
-    while (practiceModels.length < OWN_CARS) {
-      const m = createCarModel(CROSSOVER, AI_COLOUR)
-      practiceModels.push(m)
-      stage.scene.add(m.object)
-    }
+    while (practiceModels.length < OWN_CARS) practiceModels.push(newModel(AI_COLOUR))
     model.object.visible = ghostModel.object.visible = false
     practiceNow.cars.forEach((car, i) => {
       practiceModels[i].update(car, car.u, dt)
@@ -167,22 +198,25 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
     if (practiceNow.jumped) chase.snap()
     const car = practiceNow.cars[practiceNow.follow]
     // At 16x the camera has to turn 16 times as fast as well.
-    show({ ...car, u: Math.min(car.u, 20) }, dt * Math.max(1, car.u / 20))
+    show({ ...car, u: Math.min(car.u, 20) }, practiceModels[practiceNow.follow].object, dt * Math.max(1, car.u / 20))
   }
 
   /** Points the camera at a car and draws the picture. */
-  function show(car: CarState, dt: number) {
+  function show(car: CarState, object: THREE.Object3D, dt: number) {
     carAt.set(car.x, car.y, car.z)
-    const view = chase.update(car, drive.ground.height, dt, reducedMotion.matches)
+    if (phase === 'start') turning += reducedMotion.matches ? 0 : dt
+    const view = phase === 'start'
+      ? garageView(car, drive.ground.height, turning, stage.camera.aspect)
+      : chase.update(car, drive.ground.height, dt, reducedMotion.matches)
     stage.camera.position.copy(view.position)
     // Outside of driving, a panel covers the bottom of the picture, so look lower to lift the car above it.
-    if (phase === 'start' || phase === 'finished' || phase === 'practice') view.target.y -= 1.8
+    if (phase === 'finished' || phase === 'practice') view.target.y -= 1.8
     stage.camera.lookAt(view.target)
     if (stage.camera.fov !== view.fov) {
       stage.camera.fov = view.fov
       stage.camera.updateProjectionMatrix()
     }
-    world.update(carAt)
+    world.update(object, dt)
     stage.follow(carAt)
     stage.render()
   }
@@ -196,6 +230,11 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
       drawPractice(now, Math.min(elapsed, 0.1))
       sinceNotify += elapsed
       if (sinceNotify >= NOTIFY_EVERY) notify()
+      return
+    }
+    if (phase === 'start') {
+      if (visible && (stale || !reducedMotion.matches)) draw(1, Math.min(elapsed, 0.1))
+      stale &&= !visible
       return
     }
     if (phase !== 'driving') {
@@ -215,12 +254,7 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
     draw(alpha, Math.min(elapsed, 0.1))
 
     const better = picker.frame(elapsed)
-    if (better) {
-      quality = better
-      stage.setQuality(quality)
-      world.setQuality(quality)
-      resize()
-    }
+    if (better) setQuality(better)
     sinceNotify += elapsed
     if (sinceNotify >= NOTIFY_EVERY) notify()
   }
@@ -228,17 +262,19 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
   const game: Game = {
     phase: () => phase,
     drive: () => drive,
-    show(spec) {
-      newDrive(spec)
+    choice: () => choice,
+    show(next) {
+      newDrive(next)
       stale = true
       notify()
     },
-    start(spec) {
-      newDrive(spec)
+    setVisible(on) { visible = on },
+    start(next) {
+      newDrive(next)
       enter('driving')
     },
-    watch(spec) {
-      newDrive(spec, true)
+    watch(next) {
+      newDrive(next, true)
       enter('driving')
     },
     setDrivers(d) {
@@ -260,8 +296,8 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
     gap: () => match.gap(),
     aiStuck: () => match.aiStuck(),
     taught: () => match.taught(),
-    practise(spec) {
-      newDrive(spec)
+    practise(next) {
+      newDrive(next)
       practice = createPracticeMotion((x, z) => locate(drive.route, x, z, -1).s)
       enter('practice')
     },
@@ -270,11 +306,11 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
     pause() { if (phase === 'driving') enter('paused') },
     resume() { if (phase === 'paused') enter('driving') },
     restart() {
-      newDrive(drive.route.spec, watching)
+      newDrive(choice, watching)
       enter('driving')
     },
     leave() {
-      newDrive(drive.route.spec)
+      newDrive(choice)
       enter('start')
     },
     setHelp(on) {
@@ -333,6 +369,6 @@ export function createGame(canvas: HTMLCanvasElement, first: RouteSpec): Game {
     lastFrame = now
     frame(now)
   })
-  if (import.meta.env.DEV) Object.assign(window, { game, stage: () => stage, quality: () => quality })
+  if (import.meta.env.DEV) Object.assign(window, { game, stage: () => stage, quality: () => quality, setQuality })
   return game
 }

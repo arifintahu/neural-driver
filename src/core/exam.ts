@@ -1,6 +1,6 @@
 // Tests of the AI, without exploration: five roads of 1 km, then one full-length road.
 
-import { CROSSOVER } from './cars'
+import { carById, CROSSOVER, type CarSpec } from './cars'
 import { createDrive, driveOn, resetCar, stepDrive, totalTime, type Drive } from './drive'
 import { createPilot, type Weights } from './pilot'
 import type { Setup } from './practice'
@@ -9,7 +9,7 @@ import { createStuckWatch } from './stuckWatch'
 import type { Input } from './vehicle'
 
 export const TEST_SEEDS = [901, 902, 903, 904, 905], FULL_SEED = 906
-const MOST_SETBACKS = 10, LONGEST_RUN = 480
+const MOST_SETBACKS = 10, LONGEST_RUN = 720
 
 /** `time` includes penalties. */
 export type FullRun = { finished: boolean; time: number; setbacks: number }
@@ -33,14 +33,15 @@ function roadFor(spec: RouteSpec): Drive {
   if (!road) roads.set(key, road = createDrive(spec, CROSSOVER, false))
   return road
 }
-const startOn = (spec: RouteSpec) => driveOn(roadFor(spec), CROSSOVER, false)
+const startOn = (spec: RouteSpec, car: CarSpec) => driveOn(roadFor(spec), car, false)
 
 export const runExam = (w: Weights, setup: Setup): Exam => examine(createPilot(w), setup)
 
-export function examine(driver: Driver, { type, weather, obstacles }: Setup): Exam {
+export function examine(driver: Driver, { type, weather, obstacles, car: id }: Setup): Exam {
+  const car = carById(id)
   let distance = 0, finished = 0, obstaclesPassed = 0
   for (const seed of TEST_SEEDS) {
-    const d = startOn({ type, seed, weather, obstacles }), stuck = createStuckWatch()
+    const d = startOn({ type, seed, weather, obstacles }, car), stuck = createStuckWatch()
     const from = d.place.s
     let furthest = from
     // The first setback ends the road, and so does standing still.
@@ -53,13 +54,13 @@ export function examine(driver: Driver, { type, weather, obstacles }: Setup): Ex
   }
   return {
     score: distance / (TEST_LENGTH * TEST_SEEDS.length), finished, obstaclesPassed,
-    full: finished === TEST_SEEDS.length ? runFull(driver, { type, seed: FULL_SEED, weather, obstacles }) : null
+    full: finished === TEST_SEEDS.length ? runFull(driver, { type, seed: FULL_SEED, weather, obstacles }, car) : null
   }
 }
 
 /** A whole road by the rules of the game: setbacks cost time, and the drive goes on. */
-export function runFull(driver: Driver, spec: RouteSpec): FullRun {
-  const d = startOn(spec), stuck = createStuckWatch()
+export function runFull(driver: Driver, spec: RouteSpec, car: CarSpec): FullRun {
+  const d = startOn(spec, car), stuck = createStuckWatch()
   while (d.status !== 'finished' && !gaveUp(d)) {
     stepDrive(d, driver(d))
     if (stuck.step(d)) resetCar(d, 'reset')

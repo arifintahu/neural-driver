@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { CROSSOVER } from '../../src/core/cars'
-import { createDrive, type Drive } from '../../src/core/drive'
+import { carById, CROSSOVER } from '../../src/core/cars'
+import { createDrive, DT, type Drive } from '../../src/core/drive'
 import { createKeyboardPlayer, recordDrive } from '../../src/core/keyboardPlayer'
 import { rng } from '../../src/core/math'
 import { createNets, isUsable, weightsOf } from '../../src/core/pilot'
-import { createPractice, progressReward, pullAfter, startSomewhere } from '../../src/core/practice'
+import { createPractice, HOLD, progressReward, pullAfter, startSomewhere } from '../../src/core/practice'
 import type { Taught } from '../../src/core/recording'
 import type { RouteSpec } from '../../src/core/route'
 
@@ -40,26 +40,59 @@ it('every attempt starts with a clear road ahead', () => {
 })
 
 it('half the cars are on the player\'s road', () => {
-  const seeds = createPractice(createNets(rng(1)), road(77), [], rng(2), false).cars().map(d => d.route.spec.seed)
+  const seeds = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false).cars().map(d => d.route.spec.seed)
   expect(seeds.slice(0, 4)).toEqual([77, 77, 77, 77])
   expect(new Set(seeds).size).toBe(5)
 })
 
-it('one update is 2,048 car steps', () => {
-  const practice = createPractice(createNets(rng(1)), road(77), [], rng(2), false)
+it('an update needs 256 decisions, 1280 steps', () => {
+  const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
   const calls = () => { let n = 1; while (!practice.step()) n++; return n }
-  expect(calls()).toBe(256)
+  expect(calls()).toBe(1280)
   let batches = 1
   while (!practice.learn(0)) batches++
   expect(batches).toBe(48)
-  expect(calls()).toBe(256)
+  expect(calls()).toBe(1280)
+})
+
+describe('held actions', () => {
+  const practice = () => createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
+
+  it('an action is held for 5 steps, and one step moves a car by one DT', () => {
+    const p = practice(), d = p.cars()[0], steers: number[] = []
+    for (let k = 0; k < 20; k++) {
+      const { time } = d
+      p.step()
+      expect(d.time - time).toBeCloseTo(DT, 9)
+      steers.push(d.applied.steer)
+    }
+    expect(HOLD).toBe(5)
+    for (let k = 1; k < 20; k++) expect(steers[k] !== steers[k - 1]).toBe(k % 5 === 0)
+  })
+
+  it('a car that crashed is replaced at once, and the new one waits for the next decision', () => {
+    const p = practice()
+    p.step()
+    const crashed = p.cars()[0]
+    crashed.car.tip = 1
+    crashed.car.roll = 2
+    crashed.spec = { ...crashed.spec, tipLimit: -1 }
+    p.step()
+    const next = p.cars()[0]
+    expect(next).not.toBe(crashed)
+    expect(p.runs()).toBe(1)
+    for (let k = 2; k < 5; k++) p.step()
+    expect(next.steps).toBe(0)
+    p.step()
+    expect(next.steps).toBe(1)
+  })
 })
 
 it('a car that makes no progress ends its attempt after 5 seconds', () => {
-  const practice = createPractice(createNets(rng(1)), road(77), [], rng(2), false)
+  const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
   const held = practice.cars()[0], { x, z } = held.car
   let steps = 0
-  while (practice.cars()[0] === held && steps < 256) {
+  while (practice.cars()[0] === held && steps < 300) {
     practice.step()
     Object.assign(held.car, { x, z, u: 0, v: 0, r: 0 })
     steps++
@@ -70,7 +103,7 @@ it('a car that makes no progress ends its attempt after 5 seconds', () => {
 })
 
 describe('learning', () => {
-  const drive = (recordDrive(1010, createKeyboardPlayer(5, 0.04)).taught as Taught).recording
+  const drive = (recordDrive({ type: 'coast', seed: 1010, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04)).taught as Taught).recording
   const update = (p: ReturnType<typeof createPractice>, pull: number) => {
     while (!p.step());
     while (!p.learn(pull));
@@ -78,7 +111,7 @@ describe('learning', () => {
 
   it('only the value network changes in the first two updates after copying', () => {
     const nets = createNets(rng(1)), before = weightsOf(nets)
-    const practice = createPractice(nets, road(1010), [drive], rng(2), true)
+    const practice = createPractice(nets, road(1010), CROSSOVER, [drive], rng(2), true)
     update(practice, 1)
     update(practice, 1)
     const after = weightsOf(nets)
@@ -91,7 +124,7 @@ describe('learning', () => {
 
   it('same seed gives the same weights', () => {
     const run = () => {
-      const nets = createNets(rng(1)), practice = createPractice(nets, road(1010), [drive], rng(2), false)
+      const nets = createNets(rng(1)), practice = createPractice(nets, road(1010), CROSSOVER, [drive], rng(2), false)
       update(practice, 1)
       update(practice, 1)
       return weightsOf(nets)
@@ -100,4 +133,15 @@ describe('learning', () => {
     expect(isUsable(first)).toBe(true)
     expect(run()).toEqual(first)
   }, 30000)
+})
+
+it('uses the chosen car on the chosen kind of road, away from its end', () => {
+  const own: RouteSpec = { type: 'forest', seed: 5, weather: 'rain', obstacles: 'lots' }
+  const p = createPractice(createNets(rng(1)), own, carById('jeep'), [], rng(2), false)
+  for (const d of p.cars()) {
+    expect(d.spec.id).toBe('jeep')
+    expect(d.route.spec).toMatchObject({ type: 'forest', weather: 'rain', obstacles: 'lots' })
+  }
+  const template = p.cars()[0], r = rng(3)
+  for (let k = 0; k < 300; k++) expect(startSomewhere(template, r).place.s).toBeLessThan(3001)
 })

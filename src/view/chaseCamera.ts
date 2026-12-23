@@ -39,3 +39,16 @@ export function createChase(): Chase {
     snap() { heading = null }
   }
 }
+
+const AWAY = 7.4, SWING = 0.45, SWING_SECONDS = 26
+
+/** The parked car from the front, slowly from one side to the other. A tall window needs more distance. */
+export function garageView(car: CarState, groundAt: (x: number, z: number) => number, seconds: number, aspect: number): ChaseView {
+  const angle = car.h + 0.62 + SWING * Math.sin(seconds / SWING_SECONDS * Math.PI * 2)
+  const away = AWAY * Math.max(1, 1.5 / aspect)
+  const x = car.x + Math.sin(angle) * away, z = car.z + Math.cos(angle) * away
+  return {
+    position: new THREE.Vector3(x, Math.max(car.y + 1.7, groundAt(x, z) + CLEARANCE), z),
+    target: new THREE.Vector3(car.x, car.y + 0.7, car.z), fov: 44
+  }
+}

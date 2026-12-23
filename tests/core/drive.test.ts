@@ -84,6 +84,24 @@ describe('obstacles', () => {
     }
   }, 60000)
 
+  it.each([['forest', 'rocks'], ['forest', 'log'], ['snow', 'drift'], ['circuit', 'cones']] as const)(
+    'hitting something at 20 km/h on the %s (%s) is a crash, and 15 m are clear afterwards', (type, kind) => {
+      let found = 0
+      for (let seed = 1; seed <= 10; seed++) {
+        const d = createDrive({ type, seed, weather: 'clear', obstacles: 'lots' }, CROSSOVER, true)
+        d.obstacles.groups.forEach((g, index) => {
+          if (g.kind !== kind) return
+          const first = d.obstacles.items.find(o => o.group === index)!
+          putAt(d, first.s - 4, first.offset, 20 / 3.6)
+          expect(run(d, 0.8, input({ throttle: 0.3 })).map(e => e.kind)).toContain('crash')
+          expect(d.obstacles.items.filter(o => o.s > d.place.s - 3 && o.s < d.place.s + 15 && o.offset - o.r < -0.9)).toEqual([])
+          expect(run(d, 1, input({ throttle: 1 })), `seed ${seed}`).toEqual([])
+          found++
+        })
+      }
+      expect(found).toBeGreaterThan(5)
+    }, 60000)
+
   it('warns about what is ahead', () => {
     const d = make(4, 'some'), g = d.obstacles.groups[0]
     putAt(d, g.fromS - 90, -2, 10)

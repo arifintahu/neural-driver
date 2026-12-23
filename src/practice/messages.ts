@@ -5,11 +5,11 @@ import type { Recording } from '../core/recording'
 import type { RouteSpec } from '../core/route'
 import type { Student } from '../core/student'
 
-export type Speed = 1 | 4 | 16
+export type Speed = 1 | 4 | 16 | 64
 export type Start = {
   kind: 'start'
   student: Student
-  /** All drives that were kept, the newest last. */
+  /** All drives that were kept for this kind of road, the newest last. */
   drives: Recording[]
   /** The player's road. */
   own: RouteSpec

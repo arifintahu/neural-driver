@@ -2,36 +2,51 @@
 
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { fbm, lerp, noise2, rng } from '../core/math'
+import { fbm, lerp, noise2, rng, smoothstep } from '../core/math'
 import { pointAt, type Route } from '../core/route'
 import { SEA_LEVEL, type Ground } from '../core/terrain'
+import type { Look, PlantKind } from './look'
 import { disposeTree } from './stage'
 
-export type PlantKind = 'pine' | 'bush' | 'rock'
 export type SceneryItem = { kind: PlantKind; x: number; y: number; z: number; scale: number; turn: number }
 
-const COUNT: Record<PlantKind, number> = { pine: 4200, bush: 3200, rock: 700 }
-/** Solid things keep out of the 10 m strip the car can reach. */
-const KEEP_OFF: Record<PlantKind, number> = { pine: 13, bush: 7, rock: 12 }
+type Shape = {
+  geometry: () => THREE.BufferGeometry
+  tints: number[]
+  /** Smallest size and how much is added at most. */
+  size: [number, number]
+  shadow: boolean
+}
+const SHAPES: Record<PlantKind, Shape> = {
+  pine: { geometry: () => pine(), tints: [0x3f5e2e, 0x4b6a33, 0x36542c], size: [0.75, 1], shadow: true },
+  bush: { geometry: () => bush(), tints: [0x5b7434, 0x76843f], size: [0.35, 0.8], shadow: true },
+  rock: { geometry: () => rock(), tints: [0x9a8c78, 0x877b6a], size: [0.35, 0.8], shadow: false },
+  fern: { geometry: () => fern(), tints: [0x5f7d33, 0x748a3c, 0x4f6d2e], size: [0.6, 0.8], shadow: false },
+  mossRock: { geometry: () => rock(), tints: [0x66704a, 0x7a7862, 0x5a6a3c], size: [0.4, 1.1], shadow: false },
+  tree: { geometry: () => tree(), tints: [0x557a35, 0x6a8a3e, 0x4a6e33], size: [0.8, 0.7], shadow: true },
+  snowPine: { geometry: () => pine(true), tints: [0xffffff, 0xeef3f8], size: [0.75, 1], shadow: true },
+  snowRock: { geometry: () => rock(true), tints: [0xffffff, 0xe6ebf0], size: [0.4, 1.2], shadow: false }
+}
 /** Bushes keep clear of the guard rail, 11.4 m to the right. */
 const RAIL_GAP = [9.4, 13.4]
 const CHUNK = 200
 
-export function sceneryPlan(route: Route, ground: Ground): SceneryItem[] {
+/** Solid things must stay further from the road than the car can get, which is `half` + 6 m. */
+export function sceneryPlan(route: Route, ground: Ground, { plants, sea }: Look): SceneryItem[] {
   const r = rng(route.spec.seed * 53 + 5), plan: SceneryItem[] = []
-  for (const kind of ['pine', 'bush', 'rock'] as const) {
-    for (let k = 0; k < COUNT[kind]; k++) {
-      const left = kind === 'pine' || r() < 0.55
-      const spread = kind === 'pine' ? 260 : left ? 60 : 34
-      const away = KEEP_OFF[kind] + r() ** 1.5 * spread
-      const p = pointAt(route, r() * route.length, left ? -away : away)
-      const scale = kind === 'pine' ? 0.75 + r() : 0.35 + r() * 0.8, turn = r() * Math.PI * 2
+  for (const { kind, count, keepOff, spread, left: share, clumps } of plants) {
+    const [smallest, more] = SHAPES[kind].size
+    for (let k = 0; k < count; k++) {
+      const left = share === 1 || r() < share
+      const away = keepOff + r() ** 1.5 * spread[left ? 0 : 1]
+      const p = pointAt(route, r() * (route.lap ?? route.length), left ? -away : away)
+      const scale = smallest + r() * more, turn = r() * Math.PI * 2
       // On the inside of a bend the point may be closer to another part of the road.
       const offset = ground.near(p.x, p.z)?.offset ?? 0
-      if (Math.abs(offset) < KEEP_OFF[kind] || (offset > RAIL_GAP[0] && offset < RAIL_GAP[1])) continue
-      if (kind === 'pine' && fbm(p.x * 0.025 + 9, p.z * 0.025, 4) < 0.44) continue
+      if (Math.abs(offset) < keepOff || (sea && offset > RAIL_GAP[0] && offset < RAIL_GAP[1])) continue
+      if (clumps && fbm(p.x * 0.025 + 9, p.z * 0.025, 4) < 0.44) continue
       const y = ground.height(p.x, p.z)
-      if (y < SEA_LEVEL + 3) continue
+      if (sea && y < SEA_LEVEL + 3) continue
       plan.push({ kind, x: p.x, y, z: p.z, scale, turn })
     }
   }
@@ -44,18 +59,14 @@ export type SceneryView = {
   dispose(): void
 }
 
-const TINTS: Record<PlantKind, number[]> = {
-  pine: [0x3f5e2e, 0x4b6a33, 0x36542c], bush: [0x5b7434, 0x76843f], rock: [0x9a8c78, 0x877b6a]
-}
-
-export function createScenery(scene: THREE.Scene, route: Route, ground: Ground): SceneryView {
+export function createScenery(scene: THREE.Scene, route: Route, ground: Ground, look: Look): SceneryView {
   const group = new THREE.Group()
   scene.add(group)
-  const geometry: Record<PlantKind, THREE.BufferGeometry> = { pine: pine(), bush: bush(), rock: rock() }
+  const geometry = new Map(look.plants.map(({ kind }) => [kind, SHAPES[kind].geometry()]))
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })
 
   const byChunk = new Map<string, SceneryItem[]>()
-  for (const item of sceneryPlan(route, ground)) {
+  for (const item of sceneryPlan(route, ground, look)) {
     const key = `${item.kind},${Math.floor(item.x / CHUNK)},${Math.floor(item.z / CHUNK)}`
     const items = byChunk.get(key)
     if (items) items.push(item)
@@ -63,8 +74,8 @@ export function createScenery(scene: THREE.Scene, route: Route, ground: Ground):
   }
   const dummy = new THREE.Object3D(), tint = new THREE.Color()
   const chunks = [...byChunk.values()].map(items => {
-    const { kind } = items[0], tints = TINTS[kind]
-    const mesh = new THREE.InstancedMesh(geometry[kind], material, items.length)
+    const { kind } = items[0], { tints, shadow } = SHAPES[kind]
+    const mesh = new THREE.InstancedMesh(geometry.get(kind), material, items.length)
     items.forEach((p, k) => {
       dummy.position.set(p.x, p.y - 0.2, p.z)
       dummy.rotation.set(0, p.turn, 0)
@@ -73,13 +84,13 @@ export function createScenery(scene: THREE.Scene, route: Route, ground: Ground):
       mesh.setMatrixAt(k, dummy.matrix)
       mesh.setColorAt(k, tint.set(tints[k % tints.length]).multiplyScalar(0.85 + noise2(p.z, p.x) * 0.45))
     })
-    mesh.castShadow = kind !== 'rock'
+    mesh.castShadow = shadow
     mesh.receiveShadow = true
     mesh.computeBoundingSphere()
     group.add(mesh)
     return { mesh, total: items.length, centre: mesh.boundingSphere!.center.clone() }
   })
-  const grass = createGrass(group, ground)
+  const grass = createGrass(group, ground, route.half)
 
   return {
     update(p, viewDistance) {
@@ -88,7 +99,7 @@ export function createScenery(scene: THREE.Scene, route: Route, ground: Ground):
     },
     setDensity(trees, grassCount) {
       for (const c of chunks) c.mesh.count = Math.ceil(c.total * trees)
-      grass.setCount(grassCount)
+      grass.setCount(look.grass ? grassCount : 0)
     },
     dispose() {
       scene.remove(group)
@@ -96,13 +107,13 @@ export function createScenery(scene: THREE.Scene, route: Route, ground: Ground):
       grass.dispose()
       disposeTree(group)
       material.dispose()
-      Object.values(geometry).forEach(g => g.dispose())
+      geometry.forEach(g => g.dispose())
     }
   }
 }
 
 /** Grass in a square around the car. Cells wrap around, so moving only rewrites the cells that are new. */
-function createGrass(group: THREE.Group, ground: Ground) {
+function createGrass(group: THREE.Group, ground: Ground, half: number) {
   const geometry = tuft(), material = new THREE.MeshLambertMaterial()
   const PITCH = 0.85, dummy = new THREE.Object3D(), tint = new THREE.Color()
   const colours = [0x6b7d3c, 0xa39c5c, 0x7c8846]
@@ -113,7 +124,7 @@ function createGrass(group: THREE.Group, ground: Ground) {
     const slot = wrap(j) * side + wrap(i)
     const x = (i + noise2(i * 7.3, j * 3.1)) * PITCH, z = (j + noise2(i * 2.9, j * 8.7)) * PITCH
     const place = ground.near(x, z), y = ground.height(x, z, place?.i)
-    const grows = y > SEA_LEVEL + 2.5 && Math.abs(place?.offset ?? 0) > 6.4 && noise2(x * 0.3, z * 0.3) > 0.28
+    const grows = y > SEA_LEVEL + 2.5 && Math.abs(place?.offset ?? 0) > half + 2.4 && noise2(x * 0.3, z * 0.3) > 0.28
     dummy.position.set(x, y - 0.03, z)
     dummy.rotation.y = noise2(i * 5.1, j * 5.9) * 6
     dummy.scale.setScalar(grows ? 0.7 + noise2(i * 1.7, j * 9.1) * 0.8 : 0)
@@ -158,7 +169,7 @@ function createGrass(group: THREE.Group, ground: Ground) {
 }
 
 /** Pushes vertices around so shapes look grown, not turned on a lathe. Equal points move together. */
-function roughen(g: THREE.BufferGeometry, amount: number): THREE.BufferGeometry {
+export function roughen(g: THREE.BufferGeometry, amount: number): THREE.BufferGeometry {
   const p = g.attributes.position
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
@@ -168,11 +179,11 @@ function roughen(g: THREE.BufferGeometry, amount: number): THREE.BufferGeometry 
   return g
 }
 
-function painted(g: THREE.BufferGeometry, colour: (y: number) => THREE.Color): THREE.BufferGeometry {
+function painted(g: THREE.BufferGeometry, colour: (y: number, x: number, z: number) => THREE.Color): THREE.BufferGeometry {
   const flat = g.index ? g.toNonIndexed() : g
   flat.deleteAttribute('uv')
   const p = flat.attributes.position, colours = new Float32Array(p.count * 3)
-  for (let i = 0; i < p.count; i++) colour(p.getY(i)).toArray(colours, i * 3)
+  for (let i = 0; i < p.count; i++) colour(p.getY(i), p.getX(i), p.getZ(i)).toArray(colours, i * 3)
   flat.setAttribute('color', new THREE.BufferAttribute(colours, 3))
   flat.computeVertexNormals()
   return flat
@@ -180,15 +191,21 @@ function painted(g: THREE.BufferGeometry, colour: (y: number) => THREE.Color): T
 
 const grey = (v: number) => new THREE.Color().setScalar(v)
 
-function pine(): THREE.BufferGeometry {
+const SNOW = new THREE.Color(0.93, 0.96, 1), NEEDLES = new THREE.Color(0x2c4430)
+
+/** With snow it brings its own colours, and its tint is close to white. */
+function pine(snow = false): THREE.BufferGeometry {
   const layers = [0, 1, 2, 3, 4, 5].map(k => {
     const cone = roughen(new THREE.ConeGeometry(2.05 - k * 0.31, 2.3 - k * 0.1, 9, 2, true), 0.4)
       .translate(0, 2.1 + k * 1.22, 0)
     // Darker towards the bottom of each layer.
-    return painted(cone, y => grey(lerp(0.72, 1.15, (y - 1 - k * 1.22) / 2.3)))
+    return painted(cone, (y, x, z) => {
+      const up = (y - 1 - k * 1.22) / 2.3
+      return snow ? NEEDLES.clone().lerp(SNOW, smoothstep(0.3, 0.6, noise2(x * 2.3 + k * 9, z * 2.3) + up * 0.25)) : grey(lerp(0.72, 1.15, up))
+    })
   })
   // Instances are tinted green, so the bark is strong in red to end up brown.
-  const bark = new THREE.Color(1.8, 0.75, 1.1)
+  const bark = snow ? new THREE.Color(0x4a382c) : new THREE.Color(1.8, 0.75, 1.1)
   const trunk = new THREE.CylinderGeometry(0.14, 0.26, 3.2, 5, 1, true).translate(0, 1.3, 0)
   return mergeGeometries([...layers, painted(trunk, () => bark)])
 }
@@ -199,7 +216,32 @@ function bush(): THREE.BufferGeometry {
     painted(roughen(new THREE.IcosahedronGeometry(r, 1), 0.4).translate(x, y + 0.5, z), h => grey(lerp(0.6, 1.1, h / 1.5)))))
 }
 
-const rock = () => painted(roughen(new THREE.IcosahedronGeometry(1.1, 1), 0.7), () => grey(1))
+function rock(snow = false): THREE.BufferGeometry {
+  const stone = new THREE.Color(0x77777c)
+  return painted(roughen(new THREE.IcosahedronGeometry(1.1, 1), 0.7),
+    y => snow ? stone.clone().lerp(SNOW, smoothstep(0.2, 0.6, y)) : grey(1))
+}
+
+function tree(): THREE.BufferGeometry {
+  const crown = [[0, 4.4, 0, 2.1], [1.3, 3.7, 0.5, 1.5], [-1.1, 3.8, -0.7, 1.6]].map(([x, y, z, r]) =>
+    painted(roughen(new THREE.IcosahedronGeometry(r, 1), 0.35).translate(x, y, z), h => grey(lerp(0.6, 1.15, (h - 2) / 4.5))))
+  const trunk = new THREE.CylinderGeometry(0.16, 0.26, 3, 6, 1, true).translate(0, 1.4, 0)
+  return mergeGeometries([...crown, painted(trunk, () => new THREE.Color(1.5, 0.75, 1.1))])
+}
+
+/** Leaves that rise from the middle and hang over at their tips. */
+function fern(): THREE.BufferGeometry {
+  const points: number[] = [], LEAVES = 9
+  for (let k = 0; k < LEAVES; k++) {
+    const a = k / LEAVES * Math.PI * 2 + noise2(k, 3), cos = Math.cos(a), sin = Math.sin(a), long = 0.8 + noise2(k, 7) * 0.4
+    const at = (r: number, y: number, side: number) => [cos * r * long - sin * side, y, sin * r * long + cos * side]
+    const foot = at(0.05, 0.1, 0), left = at(0.5, 0.6, 0.16), right = at(0.5, 0.6, -0.16), tip = at(1, 0.42, 0)
+    points.push(...foot, ...left, ...right, ...left, ...tip, ...right)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+  return painted(g, y => grey(lerp(0.55, 1.15, y / 0.6)))
+}
 
 /** Each blade has a front and a back, both lit from above, so no blade turns dark when seen from behind. */
 function tuft(): THREE.BufferGeometry {

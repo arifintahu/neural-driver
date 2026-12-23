@@ -2,6 +2,7 @@
 
 import type { Student } from '../core/student'
 import { importAi } from './aiFile'
+import type { Choice } from './choice'
 
 export type ManifestEntry = {
   route: 'coast'
@@ -23,6 +24,10 @@ export function shouldRelease(next: ManifestEntry, current: ManifestEntry | null
   if (!current || next.finishRate > current.finishRate) return true
   return next.finishRate === current.finishRate && next.medianTime < current.medianTime
 }
+
+/** The driver, if it was measured with this car, kind of road and weather. */
+export const readyMadeFor = (r: ReadyMade | null, { car, route }: Choice): ReadyMade | null =>
+  r && route.type === r.entry.route && car === 'crossover' && route.weather === 'clear' ? r : null
 
 /** Null when there is none or it cannot be read. The game works without it. */
 export async function loadReadyMade(fetcher: typeof fetch = fetch): Promise<ReadyMade | null> {

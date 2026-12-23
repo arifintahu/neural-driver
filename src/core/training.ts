@@ -1,5 +1,6 @@
 // One stretch of practice: copy the taught drives, then lesson after lesson of driving, learning and a test.
 
+import { carById } from './cars'
 import { copyDrives } from './copy'
 import type { Drive } from './drive'
 import { runExam, type Exam } from './exam'
@@ -10,6 +11,8 @@ import type { RouteSpec } from './route'
 import { afterCopy, afterLesson, retest, type Student } from './student'
 
 export type Training = {
+  /** The AI as it was last tested. */
+  student(): Student
   copy(timeIsUp: () => boolean): void
   /** Tests what was copied. */
   endCopy(): Student
@@ -29,26 +32,29 @@ const NO_EXAM: Exam = { score: 0, finished: 0, obstaclesPassed: 0, full: null }
 export function createTraining(
   student: Student, drives: Recording[], own: RouteSpec, setup: Setup, rng: () => number
 ): Training {
-  const nets = createNets(rng)
+  const other = drives.find(drive => drive.route.type !== setup.type)
+  if (other) throw new Error(`A ${other.route.type} drive cannot teach a ${setup.type} AI`)
+  const nets = createNets(rng), car = carById(setup.car)
   const exam = (w: Weights) => isUsable(w) ? runExam(w, setup) : NO_EXAM
   student = retest(student, setup, exam)
   loadWeights(nets, student.latest)
-  let practice = createPractice(nets, own, drives, rng, false), updates = 0, runsBefore = 0
+  let practice = createPractice(nets, own, car, drives, rng, false), updates = 0, runsBefore = 0
 
   /** Weights that were not kept take the optimiser's memory with them. */
   function restartFrom(w: Weights) {
     loadWeights(nets, w)
-    practice = createPractice(nets, own, drives, rng, false)
+    practice = createPractice(nets, own, car, drives, rng, false)
     runsBefore = 0
   }
 
   return {
+    student: () => student,
     copy: timeIsUp => { copyDrives(nets, drives, rng, timeIsUp) },
     endCopy() {
       const w = weightsOf(nets)
       student = afterCopy(student, w, exam(w))
       if (student.latest !== w) restartFrom(student.latest)
-      else practice = createPractice(nets, own, drives, rng, true)
+      else practice = createPractice(nets, own, car, drives, rng, true)
       return student
     },
     step: () => practice.step(),

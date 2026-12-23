@@ -2,15 +2,20 @@
 // when the browser cannot save, the game goes on and says so.
 
 import { isRecording, type Recording } from '../core/recording'
+import { ROUTE_TYPES, type RouteType } from '../core/route'
 import { isStudent, type Student } from '../core/student'
+import { bestKey, FIRST_CHOICE, isChoice, type Choice } from './choice'
 
-/** The best sections per road, by its seed. */
-export type BestTimes = Record<number, number[]>
+/** The best sections, by `bestKey`. */
+export type BestTimes = Record<string, number[]>
 export type Loaded = {
-  student: Student | null
+  /** One AI for each kind of road. */
+  students: Partial<Record<RouteType, Student>>
+  lastTrained: RouteType | null
   /** The newest last. */
   drives: Recording[]
   best: BestTimes
+  choice: Choice | null
   help: boolean
   problem: 'none' | 'unavailable' | 'damaged' | 'otherTab'
 }
@@ -19,15 +24,18 @@ export type Saved = 'saved' | 'failed' | 'otherTab'
 /** The other save functions return false when it could not be saved. */
 export type Storage = {
   load(): Promise<Loaded>
-  saveStudent(s: Student): Promise<Saved>
+  /** `trained`: this is the AI that a new kind of road starts from. */
+  saveStudent(s: Student, trained?: boolean): Promise<Saved>
   addDrive(r: Recording): Promise<boolean>
   saveBest(best: BestTimes): Promise<boolean>
   saveHelp(on: boolean): Promise<boolean>
+  saveChoice(c: Choice): Promise<boolean>
 }
 
-export const KEPT_DRIVES = 20
+/** For each kind of road. */
+export const KEPT_DRIVES = 10
 const LONGEST_WAIT = 1000
-const EMPTY = { student: null, drives: [], best: {}, help: true }
+const EMPTY = { students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true }
 
 export async function openStorage(factory: IDBFactory | undefined = globalThis.indexedDB): Promise<Storage> {
   const db = await open(factory).catch(() => null)
@@ -53,26 +61,36 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
     async load() {
       try {
         // The number comes first: if another tab saves in between, this tab notices when it saves.
-        const [revision, student, best, help, drives] = await Promise.all([
-          get('revision'), get('student'), get('best').catch(() => null), get('help').catch(() => null),
+        const [revision, old, saved, lastTrained, best, choice, help, drives] = await Promise.all([
+          // Before there were other kinds of road, the coast AI was saved as `student`.
+          get('revision'), get('student'), Promise.all(ROUTE_TYPES.map(type => get(`student:${type}`))),
+          ...['lastTrained', 'best', 'choice', 'help'].map(key => get(key).catch(() => null)),
           run<unknown[]>('drives', 'readonly', s => s.getAll()).catch(() => [])
         ])
         seen = Number(revision ?? 0)
         readable = true
-        const usable = student === undefined || isStudent(student)
+        const students: Loaded['students'] = {}
+        let damaged = false
+        ROUTE_TYPES.forEach((type, i) => {
+          const student = saved[i] ?? (type === 'coast' ? old : undefined)
+          if (isStudent(student) && student.route === type) students[type] = student
+          else if (student !== undefined) damaged = true
+        })
         return {
-          student: isStudent(student) ? student : null,
-          drives: (drives ?? []).filter(isRecording),
+          students,
+          lastTrained: ROUTE_TYPES.find(type => type === lastTrained) ?? null,
+          drives: ((drives ?? []) as unknown[]).filter(isRecording),
           best: bestTimes(best),
+          choice: isChoice(choice) ? choice : null,
           help: help !== false,
-          problem: usable ? 'none' : 'damaged'
+          problem: damaged ? 'damaged' : 'none'
         }
       } catch {
         readable = false
         return { ...EMPTY, problem: 'unavailable' }
       }
     },
-    async saveStudent(student) {
+    async saveStudent(student, trained = false) {
       if (!readable) return 'failed'
       const before = seen
       let newer = false
@@ -82,7 +100,8 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
           newer = (revision.result ?? 0) !== seen
           if (newer) return
           try {
-            s.put(student, 'student')
+            s.put(student, `student:${student.route}`)
+            if (trained) s.put(student.route, 'lastTrained')
             s.put(++seen, 'revision')
           } catch {
             s.transaction.abort()
@@ -97,10 +116,18 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
       stored.onsuccess = () => { s.put(faster(bestTimes(stored.result), best), 'best') }
     })),
     saveHelp: on => put('help', on),
+    saveChoice: c => put('choice', c),
     addDrive: r => saved(run('drives', 'readwrite', s => {
       s.add(r)
-      const keys = s.getAllKeys()
-      keys.onsuccess = () => keys.result.slice(0, -KEPT_DRIVES).forEach(key => s.delete(key))
+      // One at a time, from the newest, because the drives are large.
+      const newest = s.openCursor(null, 'prev')
+      let kept = 0
+      newest.onsuccess = () => {
+        const cursor = newest.result
+        if (!cursor) return
+        if (cursor.value?.route?.type === r.route.type && ++kept > KEPT_DRIVES) cursor.delete()
+        cursor.continue()
+      }
     }))
   }
 }
@@ -131,12 +158,17 @@ function open(factory: IDBFactory | undefined): Promise<IDBDatabase> {
 /** Another tab may have saved times as well, so the faster one stays. */
 function faster(a: BestTimes, b: BestTimes): BestTimes {
   const all = { ...a }
-  for (const [seed, list] of Object.entries(b)) if (!(all[+seed]?.[3] < list[3])) all[+seed] = list
+  for (const [key, list] of Object.entries(b)) if (!(all[key]?.[3] < list[3])) all[key] = list
   return all
 }
 
 function bestTimes(x: unknown): BestTimes {
   if (typeof x !== 'object' || x === null) return {}
-  return Object.fromEntries(Object.entries(x).filter(([, list]) =>
-    Array.isArray(list) && list.length === 4 && list.every(Number.isFinite)))
+  const usable = Object.entries(x).filter(([, list]) =>
+    Array.isArray(list) && list.length === 4 && list.every(Number.isFinite))
+  // Phase 2 only knew one kind of road and one car, and saved the times by seed.
+  const isSeed = (key: string) => /^\d+$/.test(key)
+  const seeds = usable.filter(([key]) => isSeed(key)).map(([seed, list]) =>
+    [bestKey({ ...FIRST_CHOICE, route: { ...FIRST_CHOICE.route, seed: +seed } }), list])
+  return faster(Object.fromEntries(seeds), Object.fromEntries(usable.filter(([key]) => !isSeed(key))))
 }

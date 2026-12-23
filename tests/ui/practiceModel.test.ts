@@ -2,9 +2,12 @@ import { expect, it } from 'vitest'
 import type { Exam } from '../../src/core/exam'
 import { rng } from '../../src/core/math'
 import { createStudent, type Student } from '../../src/core/student'
-import { aiLine, practiceModel, setupLine, stoppedLine } from '../../src/ui/practiceModel'
+import type { Setup } from '../../src/core/practice'
+import { practiceModel as modelFor, setupLine, stoppedLine, type PracticeStage } from '../../src/ui/practiceModel'
 
-const blank = createStudent(rng(1))
+const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const practiceModel = (s: Student, stage: PracticeStage) => modelFor(s, stage, setup)
+const blank: Student = { ...createStudent(rng(1), 'coast'), setup }
 const exam = (score: number, time?: number): Exam =>
   ({ score, finished: 0, obstaclesPassed: 0, full: time ? { finished: true, time, setbacks: 0 } : null })
 const student = (over: Partial<Student>): Student => ({ ...blank, drivesTaught: 1, ...over })
@@ -16,6 +19,15 @@ it('headline follows the latest score', () => {
   expect(practiceModel(at(1, 1, 200), 'driving').headline).toBe('Your AI finishes the road')
   expect(practiceModel(at(0.6, 1, 200), 'driving').headline).toBe('Your AI now gets 60% of the way')
   expect(practiceModel(blank, null).headline).toBe('Your AI is getting ready')
+})
+
+it('claims nothing about a car or weather that was not tested yet', () => {
+  const rain: Setup = { ...setup, weather: 'rain', car: 'track' }
+  for (const stage of [null, 'testing', 'driving', 'learning'] as const) {
+    expect(modelFor(at(1, 1, 200), stage, rain)).toMatchObject({ headline: 'Your AI is getting ready', best: null })
+    expect(modelFor(at(0.3, 0.9), stage, rain)).toMatchObject({ headline: 'Your AI is getting ready', best: null, clumsy: false })
+  }
+  expect(modelFor(at(1, 1, 200), 'copying', rain).headline).toBe('Your AI is watching your drive')
 })
 
 it('never rounds up to a finished road', () => {
@@ -76,19 +88,17 @@ it('says what is kept when practice stops', () => {
 
 it('describes the setup', () => {
   const road = { type: 'coast', seed: 1, weather: 'clear', obstacles: 'some' } as const
-  expect(setupLine(road)).toBe('Coast road, crossover, clear weather, some obstacles')
-  expect(setupLine({ ...road, obstacles: 'none' })).toBe('Coast road, crossover, clear weather, no obstacles')
-})
-
-it('describes the AI on the start screen', () => {
-  expect(aiLine(blank)).toBe('Your AI has not learned anything yet. Drive a road, then teach it.')
-  expect(aiLine(at(0.4, 0.71))).toBe('Your AI gets 71% of the way.')
-  expect(aiLine(at(1, 1, 204))).toBe('Your AI finishes the road in 3:24.')
+  expect(setupLine({ car: 'crossover', route: road })).toBe('Coast road, crossover, clear weather, some obstacles')
+  expect(setupLine({ car: 'track', route: { ...road, type: 'circuit', weather: 'night', obstacles: 'none' } }))
+    .toBe('Grand Prix circuit, track car, night, no obstacles')
+  expect(setupLine({ car: 'suv', route: { ...road, type: 'snow', weather: 'rain', obstacles: 'lots' } }))
+    .toBe('Snow pass, SUV, snowfall, lots of obstacles')
+  expect(setupLine({ car: 'jeep', route: { ...road, type: 'forest', weather: 'rain' } })).toBe('Forest trail, jeep, rain, some obstacles')
 })
 
 it('uses no research words', () => {
   const text = JSON.stringify([
-    practiceModel(at(0.3, 0.9), 'learning'), practiceModel(at(0.3), 'testing'), practiceModel(blank, 'copying'), aiLine(blank)
+    practiceModel(at(0.3, 0.9), 'learning'), practiceModel(at(0.3), 'testing'), practiceModel(blank, 'copying')
   ])
   expect(text).not.toMatch(/PPO|policy|reward|epoch|weights|gradient|neural net/i)
 })

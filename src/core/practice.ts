@@ -1,6 +1,6 @@
-// Practice: eight cars drive, and after every 256 steps the network learns from what worked (PPO).
+// Practice: eight cars drive, and after every 256 decisions the network learns from what worked (PPO).
 
-import { CROSSOVER, type CarSpec } from './cars'
+import type { CarSpec } from './cars'
 import { addCopyGradient, joinRecordings } from './copy'
 import { createDrive, driveOn, stepDrive, type Drive } from './drive'
 import { clamp } from './math'
@@ -25,8 +25,14 @@ export type Setup = {
 
 export const CARS = 8, OWN_CARS = 4
 export const UPDATES_PER_LESSON = 10, STEPS_PER_UPDATE = 256
+/**
+ * Every random action is held for this many steps, 0.1 s. A new one every step would cancel out the
+ * one before it, so the AI would never really try to swerve, and would forget how to avoid obstacles.
+ */
+export const HOLD = 5
 
-const LONGEST_ATTEMPT = 1200
+/** In steps, so 60 s. */
+const LONGEST_ATTEMPT = 3000
 const GAMMA = 0.99, LAMBDA = 0.95
 const PPO = { clip: 0.2, valueCoef: 0.5, entCoef: 0.001 }
 const PASSES = 6, BATCH = 256, LEARNING_RATE = 3e-4, LARGEST_GRADIENT = 0.5
@@ -46,10 +52,10 @@ export function progressReward(d: Drive, advance: number, steer: number, lastSte
     - (Math.abs(d.place.offset) > d.route.half ? 0.02 : 0) - (crashed ? 1 : 0)
 }
 
-/** A moving car anywhere on the road, with 20 m clear ahead. */
+/** A moving car anywhere up to 500 m before the end of the road, with 20 m clear ahead. */
 export function startSomewhere(road: Drive, rng: () => number): Drive {
   let s: number
-  do s = 20 + rng() * 4500
+  do s = 20 + rng() * (road.route.length - 520)
   while (road.obstacles.items.some(o => o.s > s - 5 && o.s < s + 20))
   const d = driveOn(road, road.spec, false, s, -2 + (rng() - 0.5) * 3, (rng() - 0.5) * 0.2)
   d.car.u = rng() * 20
@@ -57,7 +63,15 @@ export function startSomewhere(road: Drive, rng: () => number): Drive {
   return d
 }
 
-type Attempt = { d: Drive; stuck: ReturnType<typeof createStuckWatch>; steps: number; lastSteer: number; discounted: number }
+type Decision = { seen: Float32Array; action: Float32Array; chance: number; expected: number; steer: number; from: number }
+type Attempt = {
+  d: Drive
+  stuck: ReturnType<typeof createStuckWatch>
+  steps: number
+  lastSteer: number
+  discounted: number
+  decision: Decision | null
+}
 
 export type Practice = {
   /** One step for all cars. True when it is time to learn. */
@@ -70,7 +84,7 @@ export type Practice = {
 }
 
 export function createPractice(
-  nets: Nets, own: RouteSpec, drives: Recording[], rng: () => number, justCopied: boolean
+  nets: Nets, own: RouteSpec, car: CarSpec, drives: Recording[], rng: () => number, justCopied: boolean
 ): Practice {
   const { policy, value, logStd } = nets
   const spreadGradient = new Float32Array(ACT_DIM)
@@ -79,36 +93,50 @@ export function createPractice(
   const taught = joinRecordings(drives), normal = () => randn(rng)
 
   // Building a road is slow, so every car keeps its own. Seeds above a million are never test roads.
-  const mine = createDrive(own, CROSSOVER, false)
+  const mine = createDrive(own, car, false)
   const roads = Array.from({ length: CARS }, (_, i) => i < OWN_CARS
     ? mine
-    : createDrive({ ...own, seed: 1e6 + Math.floor(rng() * 1e6) }, CROSSOVER, false))
+    : createDrive({ ...own, seed: 1e6 + Math.floor(rng() * 1e6) }, car, false))
   const begin = (i: number): Attempt =>
-    ({ d: startSomewhere(roads[i], rng), stuck: createStuckWatch(), steps: 0, lastSteer: 0, discounted: 0 })
+    ({ d: startSomewhere(roads[i], rng), stuck: createStuckWatch(), steps: 0, lastSteer: 0, discounted: 0, decision: null })
   const cars = roads.map((_, i) => begin(i))
 
   const rollout = new RolloutBuffer(CARS, STEPS_PER_UPDATE), returns = createSpread()
-  const mean = new Float32Array(ACT_DIM), action = new Float32Array(ACT_DIM)
+  const mean = new Float32Array(ACT_DIM)
   let updates = 0, runs = 0
+  /** Steps since the last decision. */
+  let held = 0
   let batches: Batch[] | null = null
 
-  function drive(i: number): void {
-    const car = cars[i], { d } = car
-    const seen = readInputs(d), expected = value.forward(seen)[0]
+  function decide(i: number): void {
+    const car = cars[i], { d } = car, seen = readInputs(d)
     policyMean(policy, seen, mean)
+    const action = new Float32Array(ACT_DIM)
     sampleAction(mean, logStd, action, normal)
-    const steer = clamp(action[0], -1, 1), before = d.place.s
+    car.decision = {
+      seen, action, chance: logProbOf(action, mean, logStd), expected: value.forward(seen)[0],
+      steer: clamp(action[0], -1, 1), from: d.place.s
+    }
+  }
+
+  function drive(i: number): void {
+    const car = cars[i], { d, decision } = car
+    // This attempt began between two decisions, and waits for the next one.
+    if (!decision) return
+    const { seen, action, chance, expected, steer, from } = decision
     const event = stepDrive(d, toInput(steer, action[1], d.car.u))
     car.steps++
 
     const finished = event?.kind === 'finish'
     const failed = car.stuck.step(d) || (event !== null && !finished)
+    if (!failed && !finished && held < HOLD - 1) return
+
     const cutShort = !failed && (finished || car.steps >= LONGEST_ATTEMPT)
-    const reward = progressReward(d, event ? 0 : d.place.s - before, steer, car.lastSteer, failed)
+    const reward = progressReward(d, event ? 0 : d.place.s - from, steer, car.lastSteer, failed)
     car.lastSteer = steer
     car.discounted = GAMMA * car.discounted + reward
     returns.add(car.discounted)
-    rollout.push(i, seen, action, logProbOf(action, mean, logStd), expected, reward / (returns.deviation() + 1e-8),
+    rollout.push(i, seen, action, chance, expected, reward / (returns.deviation() + 1e-8),
       failed, cutShort, cutShort ? value.forward(readInputs(d))[0] : 0)
 
     if (failed || cutShort) {
@@ -146,8 +174,12 @@ export function createPractice(
 
   return {
     step() {
-      for (let i = 0; i < CARS; i++) drive(i)
-      return rollout.full
+      for (let i = 0; i < CARS; i++) {
+        if (held === 0) decide(i)
+        drive(i)
+      }
+      held = (held + 1) % HOLD
+      return held === 0 && rollout.full
     },
     learn(pull) {
       batches ??= prepare()

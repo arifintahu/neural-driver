@@ -18,6 +18,7 @@ type Props = {
   onDrive: () => void
   onAgain: () => void
   onNewRoad: () => void
+  onChangeRoute: () => void
 }
 
 export function Results({ game, best, problem, ...actions }: Props) {
@@ -27,7 +28,7 @@ export function Results({ game, best, problem, ...actions }: Props) {
     <main className="screen">
       <header>
         <h1>{race.headline}</h1>
-        <p className="lead">{setupLine(drive.route.spec)}</p>
+        <p className="lead">{setupLine(game.choice())}</p>
         {drivenBy === 'you' && <p className="lead">{summary(drive, best)}</p>}
         <Problem problem={problem} />
       </header>

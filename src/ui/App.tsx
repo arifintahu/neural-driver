@@ -1,24 +1,28 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import type { CarId } from '../core/cars'
 import { totalTime, type Drive } from '../core/drive'
 import type { RouteSpec } from '../core/route'
+import { bestKey, FIRST_CHOICE, type Choice } from '../game/choice'
 import { createCoach, type Coach } from '../game/coach'
-import { createGame, type Game } from '../game/game'
+import { createGame, type Drivers, type Game } from '../game/game'
 import { loadReadyMade } from '../game/readyMade'
 import { openStorage, type Storage } from '../game/storage'
 import { createPracticeClient } from '../practice/client'
 import { createBestDrives } from './bestDrives'
+import { Garage } from './Garage'
 import { Hud } from './Hud'
+import { answerTo, pageOf, PLAY } from './navigation'
 import { NoGraphics } from './NoGraphics'
 import { PauseMenu } from './PauseMenu'
 import { Practice } from './Practice'
 import { Results } from './Results'
-import { StartScreen } from './StartScreen'
+import { Routes } from './Routes'
+import type { Page } from './TopBar'
 
-const coastRoad = (seed: number): RouteSpec => ({ type: 'coast', seed, weather: 'clear', obstacles: 'some' })
-const FIRST_ROAD = coastRoad(3)
-const newRoad = () => coastRoad(Math.floor(Math.random() * 1e6))
+const newSeed = () => 1000 + Math.floor(Math.random() * 9000)
+const pageNow = () => pageOf(location.hash)
 
-type Parts = { game: Game; coach: Coach; storage: Storage }
+type Parts = { game: Game; coach: Coach; storage: Storage; firstVisit: boolean }
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -27,52 +31,75 @@ export function App() {
   const [failed, setFailed] = useState(false)
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   const finished = useRef<{ drive: Drive; best: number[] | null } | null>(null)
+  /** What the menus show. The game gets it when the player starts. */
+  const [choice, setChoice] = useState(FIRST_CHOICE)
+  const [page, setPage] = useState(pageNow)
+  const [building, setBuilding] = useState(false)
 
   useEffect(() => {
-    let game: Game, closed = false
-    try {
-      game = createGame(canvas.current!, FIRST_ROAD)
-    } catch (error) {
-      console.error(error)
-      setFailed(true)
-      return
+    const onHash = () => {
+      const answer = answerTo(location.hash, parts?.game.phase() ?? 'start')
+      if (answer === 'stay') return
+      if (answer === 'pause') {
+        parts!.game.pause()
+        return history.forward()
+      }
+      if (location.hash === PLAY) history.replaceState(null, '', '#routes')
+      setPage(pageNow())
+      if (answer === 'leave') parts!.game.leave()
     }
+    onHash()
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [parts])
+
+  const phase = parts?.game.phase()
+  useEffect(() => { parts?.game.setVisible(page === 'garage') }, [parts, page])
+
+  useEffect(() => {
+    let game: Game | null = null, closed = false
     const client = createPracticeClient()
     void connect()
     return () => {
       closed = true
       client.stop()
-      game.dispose()
+      game?.dispose()
     }
 
     async function connect() {
       const storage = await openStorage(), loaded = await storage.load()
       if (closed) return
-      const coach = createCoach({ loaded, storage, client })
+      const first = loaded.choice ?? FIRST_CHOICE
+      try {
+        game = createGame(canvas.current!, first)
+      } catch (error) {
+        console.error(error)
+        return setFailed(true)
+      }
+      const g = game, coach = createCoach({ loaded, storage, client })
       const bestDrives = createBestDrives(loaded.best, best => { void storage.saveBest(best) })
-      game.setHelp(loaded.help)
-      game.setDrivers(coach.drivers())
+      g.setHelp(loaded.help)
 
-      let { mine, readyMade } = coach.drivers()
+      let last: Drivers | null = null
       coach.subscribe(() => {
-        const drivers = coach.drivers()
-        if (drivers.mine !== mine || drivers.readyMade !== readyMade) game.setDrivers(drivers)
-        mine = drivers.mine
-        readyMade = drivers.readyMade
+        const drivers = coach.drivers(g.choice())
+        if (drivers.mine !== last?.mine || drivers.readyMade !== last.readyMade) g.setDrivers(drivers)
+        last = drivers
         refresh()
       })
-      client.onMessage(m => { if (m.kind === 'cars') game.showPractice(m) })
-      game.subscribe(() => {
-        const drive = game.drive(), phase = game.phase()
+      client.onMessage(m => { if (m.kind === 'cars') g.showPractice(m) })
+      g.subscribe(() => {
+        const drive = g.drive(), phase = g.phase()
         if (phase === 'finished' && finished.current?.drive !== drive) {
-          const own = game.drivenBy() === 'you', ghost = game.ghost()
-          finished.current = { drive, best: own ? bestDrives.add(drive.route.spec.seed, drive.sections) : null }
-          if (game.rival() === 'mine' && ghost?.status === 'finished' && totalTime(ghost) < totalTime(drive)) coach.lostRace()
+          const own = g.drivenBy() === 'you', ghost = g.ghost()
+          finished.current = { drive, best: own ? bestDrives.add(bestKey(g.choice()), drive.sections) : null }
+          if (g.rival() === 'mine' && ghost?.status === 'finished' && totalTime(ghost) < totalTime(drive)) coach.lostRace()
         }
         if (phase !== 'practice' && phase !== 'graphicsLost') coach.stop()
         refresh()
       })
-      setParts({ game, coach, storage })
+      setChoice(first)
+      setParts({ game: g, coach, storage, firstVisit: loaded.choice === null })
       void loadReadyMade().then(coach.setReadyMade)
     }
   }, [])
@@ -80,12 +107,11 @@ export function App() {
   return (
     <>
       <canvas ref={canvas} className="world" aria-hidden="true" />
-      {failed ? <NoGraphics lost={false} /> : parts && screen(parts)}
+      {failed ? <NoGraphics lost={false} /> : parts && (building ? <Building /> : screen(parts))}
     </>
   )
 
-  function screen({ game, coach, storage }: Parts) {
-    const road = game.drive().route.spec
+  function screen({ game, coach, storage, firstVisit }: Parts) {
     const help = {
       help: game.drive().help,
       onHelp(on: boolean) {
@@ -93,22 +119,64 @@ export function App() {
         void storage.saveHelp(on)
       }
     }
-    const drive = () => game.start(road), watch = () => game.watch(road)
-    const practise = () => {
-      game.practise(road)
-      coach.practise(road)
+    const pick = (next: Choice) => {
+      setChoice(next)
+      coach.select(next.route.type)
+      void storage.saveChoice(next)
     }
-    switch (game.phase()) {
+    const pickCar = (car: CarId) => {
+      pick({ ...choice, car })
+      game.show({ ...game.choice(), car })
+    }
+    const pickRoute = (part: Partial<RouteSpec>) => pick({ ...choice, route: { ...choice.route, ...part } })
+    /** Building a road stops the page for a moment, so the message has to be on the screen before that. */
+    const begin = (run: (c: Choice) => void, c = choice) => {
+      setBuilding(true)
+      setTimeout(() => {
+        pick(c)
+        game.setDrivers(coach.drivers(c))
+        run(c)
+        location.hash = PLAY
+        setBuilding(false)
+      }, 50)
+    }
+    const drive = () => begin(game.start), watch = () => begin(game.watch)
+    const practise = () => begin(c => {
+      game.practise(c)
+      coach.practise(c)
+    })
+    const leaveTo = (next: Page) => {
+      setPage(next)
+      game.leave()
+      // The routes come right before the drive in the browser's history.
+      if (next === 'routes') history.back()
+      else history.replaceState(null, '', '#garage')
+    }
+    const changeRoute = () => leaveTo('routes')
+
+    switch (phase!) {
       case 'start':
-        return (
-          <StartScreen
-            {...help} coach={coach} onDrive={drive} onNewRoad={() => game.show(newRoad())} onWatch={watch} onPractise={practise}
-          />
-        )
+        return page === 'garage'
+          ? (
+            <Garage
+              car={choice.car} onCar={pickCar} coach={coach} {...help} firstVisit={firstVisit}
+              night={game.choice().route.weather === 'night'}
+            />
+          )
+          : (
+            <Routes
+              choice={choice} coach={coach} onChange={pickRoute} onNewLayout={() => pickRoute({ seed: newSeed() })}
+              onDrive={drive} onWatch={watch} onPractise={practise}
+            />
+          )
       case 'driving':
         return <Hud game={game} />
       case 'paused':
-        return <PauseMenu {...help} onResume={game.resume} onRestart={game.restart} onLeave={game.leave} />
+        return (
+          <PauseMenu
+            {...help} onResume={game.resume} onRestart={game.restart} onChangeRoute={changeRoute} onLeave={() => leaveTo('garage')}
+          />
+        )
       case 'finished':
         return finished.current && (
           <Results
@@ -116,16 +184,27 @@ export function App() {
             onTeach={() => {
               const taught = game.taught()
               if (!taught || typeof taught === 'string') return
-              game.practise(road)
-              coach.teach(taught.recording, road)
+              begin(c => {
+                game.practise(c)
+                coach.teach(taught.recording, c)
+              })
             }}
-            onDrive={drive} onAgain={game.restart} onNewRoad={() => game.start(newRoad())}
+            onDrive={drive} onAgain={game.restart} onChangeRoute={changeRoute}
+            onNewRoad={() => begin(game.start, { ...choice, route: { ...choice.route, seed: newSeed() } })}
           />
         )
       case 'practice':
-        return <Practice game={game} coach={coach} onWatch={watch} onDrive={drive} onRetry={() => coach.practise(road)} />
+        return (
+          <Practice
+            game={game} coach={coach} onWatch={watch} onDrive={drive} onRetry={() => coach.practise(choice)} onChangeRoute={changeRoute}
+          />
+        )
       case 'graphicsLost':
         return <NoGraphics lost />
     }
   }
+}
+
+function Building() {
+  return <main className="veil solid" role="status"><h1>Building the road</h1></main>
 }

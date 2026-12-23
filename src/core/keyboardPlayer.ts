@@ -1,11 +1,11 @@
 // A player who holds "up" and taps left and right, for tests and for training the ready-made driver.
 
-import { CROSSOVER } from './cars'
+import type { CarSpec } from './cars'
 import type { RawInput } from './controls'
 import { createDrive, stepDrive, type Drive } from './drive'
 import { wrapPi } from './math'
 import { createRecorder, type Refusal, type Taught } from './recording'
-import { pointAt } from './route'
+import { pointAt, type RouteSpec } from './route'
 
 export function createKeyboardPlayer(reactionSteps: number, deadZone: number): (d: Drive) => RawInput {
   const keys = { left: false, right: false, up: true, down: false, handbrake: false }
@@ -22,8 +22,10 @@ export function createKeyboardPlayer(reactionSteps: number, deadZone: number): (
   }
 }
 
-export function recordDrive(seed: number, player: (d: Drive) => RawInput): { drive: Drive; taught: Taught | Refusal } {
-  const drive = createDrive({ type: 'coast', seed, weather: 'clear', obstacles: 'some' }, CROSSOVER, true)
+export function recordDrive(
+  spec: RouteSpec, car: CarSpec, player: (d: Drive) => RawInput
+): { drive: Drive; taught: Taught | Refusal } {
+  const drive = createDrive(spec, car, true)
   const recorder = createRecorder()
   for (let k = 0; k < 20000 && drive.status !== 'finished'; k++) {
     recorder.before(drive)

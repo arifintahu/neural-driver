@@ -10,7 +10,7 @@ const BEAMS = 16
 const FIELD = 195 * Math.PI / 180
 const LIDAR_RANGE = 35
 const CAMERA_RANGE = 50
-/** No car is as heavy, and no wheel turns as far. */
+/** Fixed, because saved AIs depend on them. */
 const HEAVIEST = 2500, WIDEST_STEER = 1.1, TOP_SPEED = 40
 
 export function readInputs(d: Drive): Float32Array {
@@ -27,7 +27,8 @@ export function readInputs(d: Drive): Float32Array {
 
   out[30] = clamp(car.u / TOP_SPEED, -1, 1)
   out[31] = spec.mass / HEAVIEST
-  out[32] = spec.muTarmac
+  // Only the track car grips more than 1.
+  out[32] = Math.min(1, spec.muTarmac)
   out[33] = spec.muLoose
   out[34] = spec.maxSteer / WIDEST_STEER
   return out

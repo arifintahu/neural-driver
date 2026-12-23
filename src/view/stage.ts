@@ -2,6 +2,7 @@
 
 import * as THREE from 'three'
 import { fbm, lerp } from '../core/math'
+import { fogOf, type Look } from './look'
 import { QUALITY, type Quality } from './quality'
 
 export type Stage = {
@@ -9,6 +10,8 @@ export type Stage = {
   camera: THREE.PerspectiveCamera
   renderer: THREE.WebGLRenderer
   setQuality(q: Quality): void
+  /** Changes the light, the sky and the fog. */
+  setLook(l: Look): void
   resize(w: number, h: number): void
   /** Keeps sky, sea and shadows around a point. */
   follow(p: THREE.Vector3): void
@@ -16,37 +19,30 @@ export type Stage = {
   dispose(): void
 }
 
-const HORIZON = 0xc4dcea
-/** HORIZON as it appears on screen. Three.js adds fog after tone mapping, so it needs the finished colour. */
-const FOG = 0xcad4d9
-const ZENITH = 0x1f66b8
-const SUN = new THREE.Vector3(0.55, 0.62, -0.35).normalize()
 const SEA_WAVE = 14
 const SHADOW_REACH = 45
 
 export function createStage(canvas: HTMLCanvasElement, quality: Quality): Stage {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 0.95
   renderer.shadowMap.type = THREE.PCFShadowMap
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(58, 1, 0.2, 2000)
-  const fog = new THREE.Fog(FOG, 100, 600)
+  const fog = new THREE.Fog(0xffffff, 100, 600)
   scene.fog = fog
 
-  const sky = createSky()
-  const environment = bakeEnvironment(renderer, sky)
-  scene.environment = environment.texture
+  const { mesh: sky, uniforms } = createSky()
+  let environment: THREE.WebGLRenderTarget | null = null
   scene.add(sky)
 
-  const sun = new THREE.DirectionalLight(0xfff0d8, 3.4)
+  const sun = new THREE.DirectionalLight(), hemisphere = new THREE.HemisphereLight()
   Object.assign(sun.shadow.camera, {
     left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 300
   })
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.04
-  scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe3f2, 0x6a6a4c, 1.25))
+  scene.add(sun, sun.target, hemisphere)
 
   const waves = waveTexture()
   const sea = new THREE.Mesh(
@@ -55,10 +51,21 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality): Stage 
   )
   scene.add(sea)
 
+  let look: Look | null = null, viewDistance = QUALITY[quality].viewDistance
+  const towardsSun = uniforms.sun.value
+  const setFog = () => {
+    if (!look) return
+    const { colour, near, far } = fogOf(look, viewDistance)
+    fog.color.copy(colour)
+    fog.near = near
+    fog.far = far
+  }
+
   const stage: Stage = {
     scene, camera, renderer,
     setQuality(q) {
-      const { pixelRatio, shadowSize, viewDistance } = QUALITY[q]
+      const { pixelRatio, shadowSize } = QUALITY[q]
+      viewDistance = QUALITY[q].viewDistance
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatio))
       renderer.shadowMap.enabled = sun.castShadow = shadowSize > 0
       if (shadowSize && sun.shadow.mapSize.x !== shadowSize) {
@@ -66,13 +73,32 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality): Stage 
         sun.shadow.map?.dispose()
         sun.shadow.map = null
       }
-      fog.near = viewDistance * 0.3
-      fog.far = viewDistance
+      setFog()
       sky.scale.setScalar(viewDistance * 1.5)
       sea.scale.setScalar(viewDistance * 2.6)
       waves.repeat.setScalar(viewDistance * 2.6 / SEA_WAVE)
       camera.far = viewDistance * 2
       camera.updateProjectionMatrix()
+    },
+    setLook(next) {
+      look = next
+      renderer.toneMappingExposure = look.exposure
+      uniforms.zenith.value.set(look.sky.zenith)
+      uniforms.horizon.value.set(look.sky.horizon)
+      uniforms.clouds.value = look.sky.clouds
+      uniforms.stars.value = look.sky.stars
+      uniforms.glow.value = look.sky.glow
+      towardsSun.set(...look.sun.direction).normalize()
+      sun.color.set(look.sun.colour)
+      sun.intensity = look.sun.strength
+      hemisphere.color.set(look.ambient.sky)
+      hemisphere.groundColor.set(look.ambient.ground)
+      hemisphere.intensity = look.ambient.strength
+      sea.visible = look.sea
+      setFog()
+      environment?.dispose()
+      environment = bakeEnvironment(renderer, sky, look.land.floor)
+      scene.environment = environment.texture
     },
     resize(w, h) {
       renderer.setSize(w, h, false)
@@ -86,14 +112,14 @@ export function createStage(canvas: HTMLCanvasElement, quality: Quality): Stage 
       // Move the shadow in steps, or its edges shimmer while driving.
       const step = 1
       sun.target.position.set(Math.round(p.x / step) * step, Math.round(p.y / step) * step, Math.round(p.z / step) * step)
-      sun.position.copy(sun.target.position).addScaledVector(SUN, 150)
+      sun.position.copy(sun.target.position).addScaledVector(towardsSun, 150)
     },
     render() { renderer.render(scene, camera) },
     dispose() {
       disposeTree(scene)
       sun.dispose()
       waves.dispose()
-      environment.dispose()
+      environment?.dispose()
       renderer.dispose()
     }
   }
@@ -114,17 +140,17 @@ export function disposeTree(root: THREE.Object3D): void {
   })
 }
 
-function createSky(): THREE.Mesh {
+function createSky() {
+  const uniforms = {
+    zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) },
+    clouds: { value: 0 }, stars: { value: 0 }, glow: { value: 1 }
+  }
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: {
-      zenith: { value: new THREE.Color(ZENITH) },
-      horizon: { value: new THREE.Color(HORIZON) },
-      sun: { value: SUN }
-    },
+    uniforms,
     vertexShader: `varying vec3 dir;
       void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec3 dir; uniform vec3 zenith, horizon, sun;
+    fragmentShader: `varying vec3 dir; uniform vec3 zenith, horizon, sun; uniform float clouds, stars, glow;
       float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 q) {
         vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
@@ -140,11 +166,19 @@ function createSky(): THREE.Mesh {
         // The lowest sky has the fog's colour, so far hills fade into it.
         vec3 col = mix(horizon, zenith, pow(max(y - 0.07, 0.0), 0.6));
         float s = max(dot(d, sun), 0.0);
-        col += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.15 + pow(s, 900.0) * 8.0) * smoothstep(0.0, 0.1, y);
+        col += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.15 + pow(s, 900.0) * 8.0) * smoothstep(0.0, 0.1, y) * glow;
+        if (stars > 0.0) {
+          // One star in some of the cells of a grid, and a moon where the light comes from.
+          vec2 grid = d.xz / (y + 0.35) * 70.0, cell = floor(grid);
+          float lit = step(0.965, hash(cell)) * smoothstep(0.35, 0.0, length(fract(grid) - 0.5));
+          col += vec3(0.8, 0.88, 1.0) * lit * hash(cell + 7.0) * smoothstep(0.03, 0.25, y);
+          col += vec3(0.95, 0.97, 1.0) * smoothstep(0.9993, 0.9996, s) * 1.6;
+          col += vec3(0.5, 0.62, 0.9) * pow(s, 60.0) * 0.12;
+        }
         vec2 q = d.xz / (y + 0.16) * 1.5;
         float cloud = smoothstep(0.5, 0.74, layers(q + 3.0)) * smoothstep(0.02, 0.2, y);
         float shade = smoothstep(0.45, 0.85, layers(q + sun.xz * 0.18 + 3.0));
-        gl_FragColor = vec4(mix(col, mix(vec3(1.05), vec3(0.66, 0.72, 0.8), shade), cloud * 0.88), 1.0);
+        gl_FragColor = vec4(mix(col, mix(vec3(1.05), vec3(0.66, 0.72, 0.8), shade), cloud * clouds), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -152,16 +186,16 @@ function createSky(): THREE.Mesh {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material)
   sky.frustumCulled = false
   sky.renderOrder = -1
-  return sky
+  return { mesh: sky, uniforms }
 }
 
-function bakeEnvironment(renderer: THREE.WebGLRenderer, sky: THREE.Mesh): THREE.WebGLRenderTarget {
+function bakeEnvironment(renderer: THREE.WebGLRenderer, sky: THREE.Mesh, floorColour: number): THREE.WebGLRenderTarget {
   const baker = new THREE.PMREMGenerator(renderer), scene = new THREE.Scene()
   const copy = sky.clone()
   copy.scale.setScalar(100)
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(90, 24).rotateX(-Math.PI / 2).translate(0, -2, 0),
-    new THREE.MeshBasicMaterial({ color: 0x4c5038 })
+    new THREE.MeshBasicMaterial({ color: floorColour })
   )
   scene.add(copy, floor)
   const target = baker.fromScene(scene, 0, 0.1, 200)

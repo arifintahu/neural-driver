@@ -1,8 +1,10 @@
 // The player's AI: its newest and its best version, and what it has achieved.
 
+import { isCarId } from './cars'
 import { isBetter, type Exam } from './exam'
 import { createNets, isUsable, weightsOf, type Weights } from './pilot'
 import type { Setup } from './practice'
+import { isRouteSpec, ROUTE_TYPES, type RouteType } from './route'
 
 export type Milestone = {
   kind: 'obstacle' | 'fullRoute' | 'noCrash' | 'fasterThanItself' | 'fasterThanYou'
@@ -13,7 +15,7 @@ export type Milestone = {
 }
 export type Student = {
   version: 1
-  route: 'coast'
+  route: RouteType
   setup: Setup | null
   lessons: number
   /** Lessons since the last taught drive. */
@@ -38,11 +40,12 @@ export type Student = {
 
 const BAD = 0.15, MOST_BAD_LESSONS = 3
 
-export function createStudent(rng: () => number): Student {
-  const blank = weightsOf(createNets(rng))
+/** `from` is what another AI has learned already. */
+export function createStudent(rng: () => number, route: RouteType, from?: Weights): Student {
+  const start = from ?? weightsOf(createNets(rng))
   return {
-    version: 1, route: 'coast', setup: null, lessons: 0, sinceTeaching: 0, runs: 0, drivesTaught: 0,
-    latest: blank, best: blank, bestExam: null, latestScore: null, fastest: null, badLessons: 0,
+    version: 1, route, setup: null, lessons: 0, sinceTeaching: 0, runs: 0, drivesTaught: 0,
+    latest: start, best: start, bestExam: null, latestScore: null, fastest: null, badLessons: 0,
     scores: [], milestones: [], copiedFrom: null
   }
 }
@@ -60,9 +63,15 @@ export function afterLesson(s: Student, w: Weights, exam: Exam, runs: number): S
   return badLessons >= MOST_BAD_LESSONS ? backToBest(after) : { ...after, badLessons }
 }
 
+const PARTS = ['type', 'weather', 'obstacles', 'car', 'sensors'] as const
+
+/** Whether its last test used this setup. */
+export const hasTried = (s: Student, setup: Setup): boolean =>
+  s.bestExam !== null && s.setup !== null && PARTS.every(part => s.setup![part] === setup[part])
+
 /** On a changed setup the old test results mean nothing, so both versions are tested again. */
 export function retest(s: Student, setup: Setup, exam: (w: Weights) => Exam): Student {
-  if (!s.bestExam || JSON.stringify(s.setup) === JSON.stringify(setup)) return { ...s, setup }
+  if (!s.bestExam || hasTried(s, setup)) return { ...s, setup }
   const latest = exam(s.latest), best = exam(s.best), latestWins = isBetter(latest, best)
   const bestExam = latestWins ? latest : best
   return {
@@ -109,11 +118,10 @@ export function isStudent(x: unknown): x is Student {
   const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0
   const orNull = (n: unknown, check: (n: any) => boolean) => n === null || check(n)
   const share = (n: unknown) => number(n) && (n as number) <= 1
-  const setup = (v: Setup) => v?.type === 'coast' && v.weather === 'clear' && v.car === 'crossover' && v.sensors === 'all'
-    && ['none', 'some', 'lots'].includes(v.obstacles)
+  const setup = (v: Setup) => v?.type === s.route && isRouteSpec({ ...v, seed: 0 }) && isCarId(v.car) && v.sensors === 'all'
   const exam = (e: Exam) => share(e?.score) && number(e.finished) && number(e.obstaclesPassed)
     && orNull(e.full, f => typeof f?.finished === 'boolean' && number(f.time) && number(f.setbacks))
-  return s.version === 1 && s.route === 'coast' && isUsable(s.latest) && isUsable(s.best)
+  return s.version === 1 && ROUTE_TYPES.includes(s.route) && isUsable(s.latest) && isUsable(s.best)
     && [s.lessons, s.sinceTeaching, s.runs, s.drivesTaught, s.badLessons].every(number)
     && orNull(s.latestScore, share) && orNull(s.fastest, number) && orNull(s.copiedFrom, number)
     && orNull(s.setup, setup) && orNull(s.bestExam, exam)
