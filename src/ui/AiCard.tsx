@@ -16,7 +16,7 @@ export function AiCard({ coach, line }: Props) {
   /** The AI that takes over when the player agrees. */
   const [next, setNext] = useState<Student | null>(null)
   const file = useRef<HTMLInputElement>(null), more = useRef<HTMLButtonElement>(null)
-  const readyMade = coach.readyMade(), old = next && coach.studentOf(next.route)
+  const readyMade = coach.readyMades()[coach.student().route], old = next && coach.studentOf(next.route)
 
   // The button is only back after the answer has been drawn.
   const answered = useRef(false)

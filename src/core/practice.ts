@@ -87,9 +87,10 @@ export type Practice = {
   runs(): number
 }
 
+/** `vary` picks the road, car and weather of each attempt, for training the ready-made drivers. */
 export function createPractice(
   nets: Nets, own: RouteSpec, car: CarSpec, drives: Recording[], rng: () => number, justCopied: boolean,
-  sensors: Sensors
+  sensors: Sensors, vary?: () => Drive
 ): Practice {
   const { policy, value, logStd } = nets
   const spreadGradient = new Float32Array(ACT_DIM)
@@ -104,7 +105,7 @@ export function createPractice(
     ? mine
     : createDrive({ ...own, seed: 1e6 + Math.floor(rng() * 1e6) }, car, false))
   const begin = (i: number): Attempt =>
-    ({ d: startSomewhere(roads[i], rng), stuck: createStuckWatch(), steps: 0, lastSteer: 0, discounted: 0, decision: null })
+    ({ d: startSomewhere(vary ? vary() : roads[i], rng), stuck: createStuckWatch(), steps: 0, lastSteer: 0, discounted: 0, decision: null })
   const cars = roads.map((_, i) => begin(i))
 
   const rollout = new RolloutBuffer(CARS, STEPS_PER_UPDATE), returns = createSpread()

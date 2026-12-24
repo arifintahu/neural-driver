@@ -46,6 +46,24 @@ it('half the cars are on the player\'s road', () => {
   expect(new Set(seeds).size).toBe(5)
 })
 
+it('each attempt drives the road, car and weather it is given', () => {
+  const base = createDrive(road(77), CROSSOVER, false), suv = carById('suv'), given: Drive[] = []
+  const vary = () => {
+    const foggy = given.length % 2 === 1
+    const next = { ...base, spec: foggy ? suv : CROSSOVER, route: { ...base.route, spec: { ...base.route.spec, weather: foggy ? 'fog' as const : 'clear' as const } } }
+    given.push(next)
+    return next
+  }
+  const p = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false, DEFAULT_SENSORS, vary)
+  const seen = (d: Drive) => [d.spec.id, d.route.spec.weather]
+  expect(p.cars().map(seen)).toEqual(given.map(seen))
+  expect(new Set(p.cars().map(d => d.spec.id))).toEqual(new Set(['crossover', 'suv']))
+  const before = given.length
+  while (p.runs() === 0) p.step()
+  expect(given.length).toBeGreaterThan(before)
+  expect(p.cars().map(d => d.spec)).toContain(given[given.length - 1].spec)
+})
+
 it('an update needs 256 decisions, 1280 steps', () => {
   const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false, DEFAULT_SENSORS)
   const calls = () => { let n = 1; while (!practice.step()) n++; return n }

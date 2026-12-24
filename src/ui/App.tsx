@@ -5,7 +5,7 @@ import type { RouteSpec } from '../core/route'
 import { bestKey, FIRST_CHOICE, withRoute, type Choice } from '../game/choice'
 import { createCoach, type Coach } from '../game/coach'
 import { createGame, type Drivers, type Game } from '../game/game'
-import { loadReadyMade } from '../game/readyMade'
+import { loadReadyMades } from '../game/readyMade'
 import { openStorage, type Storage } from '../game/storage'
 import { createPracticeClient } from '../practice/client'
 import { createBestDrives } from './bestDrives'
@@ -104,7 +104,7 @@ export function App() {
       })
       setChoice(first)
       setParts({ game: g, coach, storage, firstVisit: loaded.choice === null })
-      void loadReadyMade().then(coach.setReadyMade)
+      void loadReadyMades().then(coach.setReadyMades)
     }
   }, [])
 
