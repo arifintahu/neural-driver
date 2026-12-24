@@ -4,7 +4,6 @@ import { rng } from '../../src/core/math'
 import { createNets, weightsOf } from '../../src/core/pilot'
 import { afterLesson, createStudent } from '../../src/core/student'
 import { exportAi, importAi } from '../../src/game/aiFile'
-import { Engine, type EngineConfig } from '../../src/nd/engine'
 import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const student = afterLesson(createStudent(rng(1), 'coast'), weightsOf(createNets(rng(2))), {
@@ -22,19 +21,8 @@ it('can round the numbers for a smaller file', () => {
   expect(back.latest.policy[0][3]).toBeCloseTo(student.latest.policy[0][3], 5)
 })
 
-const config: EngineConfig = {
-  arch: [{ units: 24, act: 'tanh' }, { units: 16, act: 'tanh' }],
-  init: 'he',
-  beams: 16, fov: 3.4, range: 620,
-  trackName: 'Winding', obstacleDensity: 0.06, obstacleSeed: 1,
-  lr: 3e-4, gamma: 0.99, lam: 0.95, clip: 0.2,
-  valueCoef: 0.5, entCoef: 0.01,
-  rolloutSteps: 16, epochs: 2, minibatch: 32,
-  showTrails: true, learning: true
-}
-
 it('a 2D model is oldVersion', () => {
-  expect(importAi(JSON.stringify(new Engine(config).toJSON()))).toBe('oldVersion')
+  expect(importAi(readFileSync('tests/fixtures/ai-from-2d.json', 'utf8'))).toBe('oldVersion')
 })
 
 it('anything else is notAnAi', () => {
