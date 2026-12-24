@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { CROSSOVER } from '../../src/core/cars'
 import { createDrive, DT, stepDrive, type Drive } from '../../src/core/drive'
-import type { RouteSpec, RouteType } from '../../src/core/route'
+import { locate, pointAt, type RouteSpec, type RouteType } from '../../src/core/route'
 import type { Input } from '../../src/core/vehicle'
 
 const make = (type: RouteType = 'coast', seed = 1, obstacles: RouteSpec['obstacles'] = 'traffic') =>
@@ -91,4 +91,16 @@ it('leaves an open road before it ends', () => {
 it('is only there when slow cars were chosen', () => {
   for (const obstacles of ['none', 'some', 'lots'] as const) expect(make('coast', 1, obstacles).traffic).toEqual([])
   expect(make().obstacles).toEqual({ items: [], groups: [] })
+})
+
+it('waits for a car that stands across the road and reaches into its lane', () => {
+  for (const type of ['coast', 'snow', 'circuit'] as const) {
+    for (const [offset, turned] of [[0.3, 90], [-0.3, -90], [0.2, 45], [0.1, 20], [0, 160]]) {
+      const d = make(type), at = pointAt(d.route, 400, offset)
+      Object.assign(d.car, { x: at.x, y: at.y, z: at.z, h: at.heading + turned * Math.PI / 180 })
+      d.place = locate(d.route, d.car.x, d.car.z, -1)
+      expect(wait(d, 40), `${type}, ${offset} m, ${turned} degrees`).toEqual([])
+      expect(d.traffic.some(t => t.s < 400 && t.s > 380 && t.speed < 0.5)).toBe(true)
+    }
+  }
 })

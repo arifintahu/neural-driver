@@ -104,7 +104,7 @@ export function stepDrive(d: Drive, raw: RawInput | Input): DriveEvent | null {
   }
 
   d.applied = input
-  moveTraffic(d.traffic, route, d.place, car.u, DT)
+  moveTraffic(d.traffic, route, car, d.place, spec, DT)
   stepCar(car, spec, input, { mu, loose, slope: Math.tan(car.pitch) }, DT)
   d.place = locate(route, car.x, car.z, d.place.i)
   followGround(car, spec, (x, z) => d.ground.height(x, z, d.place.i))

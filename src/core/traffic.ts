@@ -1,8 +1,10 @@
 // Slow cars in both lanes. They only watch for what is in their way, so every drive has its own.
 
+import type { CarSpec } from './cars'
 import { clamp, rng } from './math'
 import type { Obstacle } from './obstacles'
 import { pointAt, type Place, type Route, type RouteType } from './route'
+import type { CarState } from './vehicle'
 
 export type SlowCar = {
   /** Offset of its lane. */
@@ -28,6 +30,8 @@ const LEAVES_BEFORE_END = 10
 const QUEUE_GAP = 8
 /** Further than any sensor looks for the body. */
 const NEAR = 60
+/** How far apart two cars side by side have to be, from middle to middle. */
+const SIDE_GAP = 2
 const PART_R = 0.95, PARTS = [-1.4, 0, 1.4]
 
 export const slowSpeed = (type: RouteType) => type === 'snow' ? 10 : 14
@@ -49,23 +53,26 @@ export function createTraffic(route: Route, from: number, shift: number): SlowCa
   return cars
 }
 
-/** `me` and `mySpeed` are the player's car. */
-export function moveTraffic(cars: SlowCar[], route: Route, me: Place, mySpeed: number, dt: number): void {
-  const full = slowSpeed(route.spec.type)
+/** `me`, `at` and `spec` are the player's car. */
+export function moveTraffic(cars: SlowCar[], route: Route, me: CarState, at: Place, spec: CarSpec, dt: number): void {
+  const full = slowSpeed(route.spec.type), turned = me.h - at.heading
+  // A car that stands across the road takes up more of it.
+  const half = (Math.abs(Math.sin(turned)) * spec.length + Math.abs(Math.cos(turned)) * spec.width) / 2
+  const mySideGap = Math.max(SIDE_GAP, half + PART_R + 0.2), mySpeed = Math.max(0, me.u * Math.cos(turned))
   for (const car of cars) {
     car.speed = full
-    const waitFor = (s: number, offset: number, speed: number) => {
+    const waitFor = (s: number, offset: number, speed: number, sideGap: number) => {
       const gap = nearestLap(route, s, car.s) - car.s
-      if (gap > 0 && Math.abs(offset - car.lane) < 2) car.speed = Math.min(car.speed, Math.max(0, speed + gap - QUEUE_GAP))
+      if (gap > 0 && Math.abs(offset - car.lane) < sideGap) car.speed = Math.min(car.speed, Math.max(0, speed + gap - QUEUE_GAP))
     }
-    waitFor(me.s, me.offset, Math.max(0, mySpeed))
-    for (const other of cars) if (other !== car) waitFor(other.s, other.lane, other.speed)
+    waitFor(at.s, at.offset, mySpeed, mySideGap)
+    for (const other of cars) if (other !== car) waitFor(other.s, other.lane, other.speed, SIDE_GAP)
   }
   for (let k = cars.length - 1; k >= 0; k--) {
     const car = cars[k]
-    car.s = nearestLap(route, car.s + car.speed * dt, me.s)
+    car.s = nearestLap(route, car.s + car.speed * dt, at.s)
     if (!route.lap && car.s > route.length - LEAVES_BEFORE_END) cars.splice(k, 1)
-    else place(car, route, me.s)
+    else place(car, route, at.s)
   }
 }
 

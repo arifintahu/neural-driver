@@ -179,3 +179,27 @@ describe('sensors', () => {
     for (const sensors of ['some', undefined, { ...DEFAULT_SENSORS, lidar: 'yes' }]) expect(readStudent(saved({ sensors }))).toBeNull()
   })
 })
+
+describe('going back to earlier sensors', () => {
+  const noSensors = { ...setup, sensors: { lidar: false, camera: false, radar: false, close: false } }
+  const onlyLidar = { ...setup, sensors: { ...noSensors.sensors, lidar: true } }
+  const good = { ...lessons(start(), [0.9]), setup }
+  /** The first AI is good with the first sensors. Whatever else is tested is poor. */
+  const test = (at: Setup) => (w: Student['best']) => exam(at === setup && w === good.best ? 0.9 : 0.1)
+
+  it('brings back the best AI for them, also when practice replaced it', () => {
+    let s = lessons(retest(good, noSensors, test(noSensors)), [0.2, 0.3])
+    expect(s.best).not.toBe(good.best)
+    s = lessons(retest(s, onlyLidar, test(onlyLidar)), [0.4])
+    const back = retest(readStudent(structuredClone(s))! && s, setup, test(setup))
+    expect(back.best).toBe(good.best)
+    expect(back).toMatchObject({ latest: good.best, latestScore: 0.9, bestExam: { score: 0.9 }, lessons: 4 })
+  })
+
+  it('refuses a damaged one', () => {
+    const s = retest(good, noSensors, test(noSensors))
+    expect(readStudent(s)).toEqual(s)
+    expect(readStudent({ ...s, bySensors: { x: 'y' } })).toBeNull()
+    expect(readStudent({ ...s, bySensors: 3 })).toBeNull()
+  })
+})

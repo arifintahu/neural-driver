@@ -5,7 +5,9 @@ import { rng } from '../../src/core/math'
 import { createNets, weightsOf } from '../../src/core/pilot'
 import type { Setup } from '../../src/core/practice'
 import { driveByScript } from '../../src/core/scriptedDriver'
-import type { Drive } from '../../src/core/drive'
+import { smoothInput } from '../../src/core/controls'
+import { DT, type Drive } from '../../src/core/drive'
+import { createKeyboardPlayer } from '../../src/core/keyboardPlayer'
 import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
@@ -88,3 +90,15 @@ it('tests with the car and the road of the setup', () => {
   expect([...seen]).toEqual(['snow jeep'])
   expect(exam.full).toMatchObject({ finished: true, setbacks: 0 })
 }, 60000)
+
+it('counts slow cars only when they were overtaken', () => {
+  // Slower than the slow cars, in its own lane.
+  const crawl = (d: Drive) => ({ ...driveByScript(d), ...(d.car.u > 8 ? { throttle: 0 } : {}) })
+  for (const type of ['coast', 'circuit'] as const) {
+    expect(examine(crawl, { ...setup, type, obstacles: 'traffic' }).obstaclesPassed, type).toBe(0)
+  }
+  const player = createKeyboardPlayer(1, 0.04)
+  let input = { steer: 0, throttle: 0, brake: 0, handbrake: 0 }
+  const overtake = examine(d => input = smoothInput(input, player(d), DT), { ...setup, type: 'circuit', obstacles: 'traffic' })
+  expect(overtake.obstaclesPassed).toBeGreaterThan(0)
+}, 30000)

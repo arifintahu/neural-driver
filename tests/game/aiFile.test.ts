@@ -61,3 +61,10 @@ it('carries its route type, and rejects an unknown car, weather or type', () => 
   }
   expect(importAi(exportAi({ ...snow, route: 'moon' as never }))).toBe('notAnAi')
 })
+
+it('keeps the best AIs for earlier sensors', () => {
+  const several = { ...student, bySensors: { 'lidar,camera': student.best, none: student.latest } }
+  expect(importAi(exportAi(several))).toEqual(several)
+  const text = JSON.parse(exportAi(several))
+  expect(importAi(JSON.stringify({ ...text, bySensors: { none: 'x' } }))).toBe('notAnAi')
+})
