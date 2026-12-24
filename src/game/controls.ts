@@ -44,7 +44,7 @@ export function createControls(target: EventTarget, readPads: () => (Gamepad | n
       return {
         ...pad,
         left: a.left || b.left || pad.left, right: a.right || b.right || pad.right,
-        up: a.up || b.up, down: a.down || b.down, handbrake: a.handbrake || pad.handbrake
+        up: a.up || b.up, down: a.down || b.down, handbrake: a.handbrake || b.handbrake || pad.handbrake
       }
     },
     lastUsed: () => used,

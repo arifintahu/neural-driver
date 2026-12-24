@@ -1,7 +1,7 @@
 import { isClean, type Drive } from '../core/drive'
 import type { Game } from '../game/game'
 import type { Loaded } from '../game/storage'
-import { compareSections } from './bestDrives'
+import { compareSections, driftLine } from './bestDrives'
 import { formatTime } from './format'
 import { setupLine } from './practiceModel'
 import { Problem } from './Problem'
@@ -13,6 +13,7 @@ type Props = {
   game: Game
   /** The player's best sections before this drive. */
   best: number[] | null
+  bestDrift: number | null
   problem: Loaded['problem']
   onTeach: () => void
   onDrive: () => void
@@ -21,8 +22,9 @@ type Props = {
   onChangeRoute: () => void
 }
 
-export function Results({ game, best, problem, ...actions }: Props) {
+export function Results({ game, best, bestDrift, problem, ...actions }: Props) {
   const drive = game.drive(), drivenBy = game.drivenBy()
+  const drift = drivenBy === 'you' && driftLine(game.drift().total, bestDrift)
   const race = raceModel(drive, game.ghost(), game.rival(), drivenBy)
   return (
     <main className="screen">
@@ -30,6 +32,7 @@ export function Results({ game, best, problem, ...actions }: Props) {
         <h1>{race.headline}</h1>
         <p className="lead">{setupLine(game.choice())}</p>
         {drivenBy === 'you' && <p className="lead">{summary(drive, best)}</p>}
+        {drift && <p className="lead">{drift}</p>}
         <Problem problem={problem} />
       </header>
       {race.table ? <RaceTable {...race.table} /> : drive.status === 'finished' && <BestTable drive={drive} best={best} />}

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Input } from '../core/vehicle'
 import type { Game } from '../game/game'
+import { formatPoints } from './format'
 import { hudModel } from './hudModel'
 import { aiDoing, gapModel } from './raceModel'
 import { RouteMap } from './RouteMap'
@@ -11,6 +12,7 @@ import { TouchControls } from './TouchControls'
 export function Hud({ game }: { game: Game }) {
   const drive = game.drive(), { clean, notice, route, lap } = hudModel(drive, game.aiStuck())
   const touch = game.lastUsed() === 'touch', pilot = game.pilot(), ghost = game.ghost(), gap = gapModel(game.gap(), game.rival())
+  const drift = game.drift()
   const time = useRef<HTMLElement>(null), speed = useRef<HTMLElement>(null)
 
   // Time and speed change on every frame, so they skip React.
@@ -39,6 +41,12 @@ export function Hud({ game }: { game: Game }) {
             {gap.detail && <strong>{gap.detail}</strong>}
           </div>
         )}
+        {pilot === 'you' && drift.now + drift.total > 0 && (
+          <div className="card drift">
+            <span>Drift score</span>
+            <strong>{formatPoints(drift.total)} {drift.now > 0 && <em>+{formatPoints(drift.now)}</em>}</strong>
+          </div>
+        )}
         {pilot === 'ai' && <Doing input={drive.applied} />}
         {SHOW_SPEED && <SpeedCard game={game} />}
       </div>
@@ -60,6 +68,17 @@ export function Hud({ game }: { game: Game }) {
       <button type="button" className="card pause" aria-label="Pause" onClick={game.pause}>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
           <path d="M8 5v14M16 5v14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+        </svg>
+      </button>
+
+      {/* Like the button below, it must not keep the space bar. */}
+      <button
+        type="button" className="card view" aria-label={game.cockpit() ? 'View from behind' : 'View from the seat'} title="Change view"
+        onClick={e => { e.currentTarget.blur(); game.setCockpit(!game.cockpit()) }}
+      >
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 9a2 2 0 0 1 2-2h2.5l1.5-2.5h6L16.5 7H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+          <circle cx="12" cy="12.8" r="3.3" />
         </svg>
       </button>
 

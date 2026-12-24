@@ -44,9 +44,9 @@ it('Start pauses once while it is held', () => {
   expect(fn.mock.calls).toEqual([['pause']])
   now = pad()
   gamepad.poll()
-  now = pad(0, { 1: 1, 3: 1 })
+  now = pad(0, { 1: 1, 2: 1, 3: 1 })
   gamepad.poll()
-  expect(fn.mock.calls).toEqual([['pause'], ['reset'], ['swap']])
+  expect(fn.mock.calls).toEqual([['pause'], ['reset'], ['view'], ['swap']])
 })
 
 it('a pad that is unplugged lets go', () => {

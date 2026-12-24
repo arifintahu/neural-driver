@@ -10,7 +10,7 @@ import type { Choice } from '../../src/game/choice'
 import { createGame, type Game } from '../../src/game/game'
 import { asContext, fakeAudio } from './fakeAudio'
 
-const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, freed: 0, models: 0, disposed: 0, colours: [] as string[], view: '' }))
+const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, freed: 0, models: 0, disposed: 0, colours: [] as string[], view: '', inside: false }))
 vi.mock('../../src/view/stage', () => ({
   createStage: () => {
     drawing.stages++
@@ -34,7 +34,7 @@ vi.mock('../../src/view/carModel', async original => ({
   createCarModel: () => {
     drawing.models++
     return {
-      object: new THREE.Group(), update() {}, dispose() { drawing.models-- }, setLamps() {}, setTailsInFog() {}, setColour(c: string) { drawing.colours.push(c) }
+      object: new THREE.Group(), eye: [0, 1.3, 0.4], update() {}, dispose() { drawing.models-- }, setLamps() {}, setTailsInFog() {}, setInside(on: boolean) { drawing.inside = on }, setColour(c: string) { drawing.colours.push(c) }
     }
   }
 }))
@@ -336,4 +336,22 @@ it('giving the wheel to the AI releases the touch buttons, so the car does not a
   game.swap()
   game.swap()
   expect(game.touch.raw().up).toBe(false)
+})
+
+it('C changes to the cockpit and back while driving, and the choice stays for the next drive', () => {
+  expect(game.cockpit()).toBe(false)
+  press('KeyC')
+  frame()
+  expect([game.cockpit(), drawing.inside]).toEqual([true, true])
+  game.leave()
+  frame()
+  expect([game.cockpit(), drawing.inside]).toEqual([true, false])
+  press('KeyC')
+  expect(game.cockpit()).toBe(true)
+  game.start(road)
+  frame()
+  expect(drawing.inside).toBe(true)
+  press('KeyC')
+  frame()
+  expect([game.cockpit(), drawing.inside]).toEqual([false, false])
 })

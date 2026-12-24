@@ -8,6 +8,8 @@ import { bestKey, FIRST_CHOICE, readChoice, type Choice } from './choice'
 
 /** The best sections, by `bestKey`. */
 export type BestTimes = Record<string, number[]>
+/** The best drift score, by `bestKey`. */
+export type BestDrifts = Record<string, number>
 export type Loaded = {
   /** One AI for each kind of road. */
   students: Partial<Record<RouteType, Student>>
@@ -15,9 +17,12 @@ export type Loaded = {
   /** The newest last. */
   drives: Recording[]
   best: BestTimes
+  drift: BestDrifts
   choice: Choice | null
   help: boolean
   sound: boolean
+  /** Drives in the view from the driver's seat. */
+  cockpit: boolean
   problem: 'none' | 'unavailable' | 'damaged' | 'otherTab'
 }
 /** `otherTab`: another tab has saved a newer AI, so this one was not saved. */
@@ -29,15 +34,17 @@ export type Storage = {
   saveStudent(s: Student, trained?: boolean): Promise<Saved>
   addDrive(r: Recording): Promise<boolean>
   saveBest(best: BestTimes): Promise<boolean>
+  saveDrift(drift: BestDrifts): Promise<boolean>
   saveHelp(on: boolean): Promise<boolean>
   saveSound(on: boolean): Promise<boolean>
+  saveCockpit(on: boolean): Promise<boolean>
   saveChoice(c: Choice): Promise<boolean>
 }
 
 /** For each kind of road. */
 export const KEPT_DRIVES = 10
 const LONGEST_WAIT = 1000
-const EMPTY = { students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, sound: true }
+const EMPTY = { students: {}, lastTrained: null, drives: [], best: {}, drift: {}, choice: null, help: true, sound: true, cockpit: false }
 
 export async function openStorage(factory: IDBFactory | undefined = globalThis.indexedDB): Promise<Storage> {
   const db = await open(factory).catch(() => null)
@@ -63,10 +70,10 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
     async load() {
       try {
         // The number comes first: if another tab saves in between, this tab notices when it saves.
-        const [revision, old, saved, lastTrained, best, choice, help, sound, drives] = await Promise.all([
+        const [revision, old, saved, lastTrained, best, drift, choice, help, sound, cockpit, drives] = await Promise.all([
           // Before there were other kinds of road, the coast AI was saved as `student`.
           get('revision'), get('student'), Promise.all(ROUTE_TYPES.map(type => get(`student:${type}`))),
-          ...['lastTrained', 'best', 'choice', 'help', 'sound'].map(key => get(key).catch(() => null)),
+          ...['lastTrained', 'best', 'drift', 'choice', 'help', 'sound', 'cockpit'].map(key => get(key).catch(() => null)),
           run<unknown[]>('drives', 'readonly', s => s.getAll()).catch(() => [])
         ])
         seen = Number(revision ?? 0)
@@ -83,9 +90,11 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
           lastTrained: ROUTE_TYPES.find(type => type === lastTrained) ?? null,
           drives: ((drives ?? []) as unknown[]).filter(isRecording),
           best: bestTimes(best),
+          drift: bestDrifts(drift),
           choice: readChoice(choice),
           help: help !== false,
           sound: sound !== false,
+          cockpit: cockpit === true,
           problem: damaged ? 'damaged' : 'none'
         }
       } catch {
@@ -118,8 +127,17 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
       const stored = s.get('best')
       stored.onsuccess = () => { s.put(faster(bestTimes(stored.result), best), 'best') }
     })),
+    saveDrift: drift => saved(run('values', 'readwrite', s => {
+      const stored = s.get('drift')
+      stored.onsuccess = () => {
+        const all = bestDrifts(stored.result)
+        for (const [key, score] of Object.entries(drift)) all[key] = Math.max(all[key] ?? 0, score)
+        s.put(all, 'drift')
+      }
+    })),
     saveHelp: on => put('help', on),
     saveSound: on => put('sound', on),
+    saveCockpit: on => put('cockpit', on),
     saveChoice: c => put('choice', c),
     addDrive: r => saved(run('drives', 'readwrite', s => {
       s.add(r)
@@ -164,6 +182,10 @@ function faster(a: BestTimes, b: BestTimes): BestTimes {
   const all = { ...a }
   for (const [key, list] of Object.entries(b)) if (!(all[key]?.[3] < list[3])) all[key] = list
   return all
+}
+
+function bestDrifts(x: unknown): BestDrifts {
+  return typeof x === 'object' && x !== null ? Object.fromEntries(Object.entries(x).filter(([, score]) => Number.isFinite(score))) : {}
 }
 
 function bestTimes(x: unknown): BestTimes {

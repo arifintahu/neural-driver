@@ -275,9 +275,15 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px; font: inherit; font-size: 16px; }
 .time { display: grid; min-width: 142px; padding: 10px 20px 8px; }
 .time strong { font-size: 34px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.drift { padding: 8px 20px; }
+.drift span, .drift strong { display: block; }
+.drift strong { font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.drift em { padding: 0 8px; border-radius: 6px; background: var(--you); font-style: normal; }
 .notice { top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 10px 24px 10px 16px; white-space: nowrap; }
 .notice strong { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.pause { top: 0; right: 0; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; }
+.view { top: 68px; right: 0; }
+.pause { top: 0; right: 0; }
+.pause, .view { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; }
 .sees { top: 0; right: 68px; width: min(716px, calc(100% - 368px)); padding: 4px; }
 .views { display: flex; gap: 4px; }
 .views button { flex: 1 1 auto; min-height: 48px; padding: 0 14px; border-radius: 8px; background: none; font-size: 17px; font-weight: 700; white-space: nowrap; }
@@ -316,6 +322,7 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 .touch-controls .left { left: 0; }
 .touch-controls .right { left: 100px; }
 .touch-controls .down { right: 100px; }
+.touch-controls .handbrake { right: 100px; bottom: 100px; }
 .touch-controls .up { right: 0; background: var(--you); }
 .touch-controls .up:active { background: #f5b800; }
 
@@ -443,6 +450,19 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 .touch .speed strong { font-size: 32px; }
 .touch .speed span { font-size: 16px; line-height: 1; }
 .touch.watching .speed { right: 184px; bottom: 0; }
+/* Between the buttons, where it does not hide the road ahead. */
+.touch .drift { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 16px; white-space: nowrap; }
+.touch .drift strong { font-size: 22px; }
+@media (max-width: 700px) {
+  .touch .drift { padding: 2px 10px; }
+  .touch .drift span { display: none; }
+  .touch .drift strong { font-size: 18px; }
+}
+/* The speed is right below the pause button. */
+@media (max-height: 370px) {
+  .touch:not(.watching) .view { top: 0; right: 68px; }
+  .touch:not(.watching) .swap { right: 136px; }
+}
 .touch .hud-bottom { bottom: 100px; }
 .touch.watching .hud-bottom { bottom: 0; }
 

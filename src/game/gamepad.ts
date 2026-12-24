@@ -4,7 +4,7 @@ import type { Press } from './keyboard'
 const DEAD_ZONE = 0.12
 // Where the standard layout has its buttons, with the names of an Xbox pad.
 const A = 0, LEFT_TRIGGER = 6, RIGHT_TRIGGER = 7, PAD_LEFT = 14, PAD_RIGHT = 15
-const PRESSED: [button: number, press: Press][] = [[1, 'reset'], [3, 'swap'], [9, 'pause']]
+const PRESSED: [button: number, press: Press][] = [[1, 'reset'], [2, 'view'], [3, 'swap'], [9, 'pause']]
 
 /** `read` is `navigator.getGamepads`. Browsers have no events for its buttons, so `poll` has to be called for every picture. */
 export function createGamepad(read: () => (Gamepad | null)[]) {

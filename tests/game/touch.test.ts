@@ -12,6 +12,13 @@ it('two fingers press two buttons, and lifting one keeps the other', () => {
   expect(touch.raw()).toEqual({ ...NOTHING, up: true })
 })
 
+it('the handbrake works together with steering', () => {
+  const touch = createTouch()
+  touch.press(1, 'right')
+  touch.press(2, 'handbrake')
+  expect(touch.raw()).toEqual({ ...NOTHING, right: true, handbrake: true })
+})
+
 it('the same button under two fingers stays pressed until both lift', () => {
   const touch = createTouch()
   touch.press(1, 'up')

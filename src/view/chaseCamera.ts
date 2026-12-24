@@ -40,6 +40,18 @@ export function createChase(): Chase {
   }
 }
 
+const AHEAD = 20, DOWN = 0.09
+
+/** From the driver's seat, fixed to the car. `eye` is forward, up and right from the middle of the car. */
+export function cockpitView(car: CarState, [forward, up, right]: [number, number, number]): ChaseView & { up: THREE.Vector3 } {
+  const turn = new THREE.Euler(-car.pitch, car.h, car.roll, 'YXZ')
+  const position = new THREE.Vector3(-right, up, forward).applyEuler(turn).add(new THREE.Vector3(car.x, car.y, car.z))
+  return {
+    position, target: new THREE.Vector3(0, -DOWN * AHEAD, AHEAD).applyEuler(turn).add(position), fov: 62,
+    up: new THREE.Vector3(0, 1, 0).applyEuler(turn)
+  }
+}
+
 const AWAY = 7.4, SWING = 0.45, SWING_SECONDS = 26
 
 /** The parked car from the front, slowly from one side to the other. A tall window needs more distance. */

@@ -1,8 +1,11 @@
-import { Box3, Mesh, Object3D, Vector3 } from 'three'
+import { Box3, Mesh, Object3D, Raycaster, Vector3, type BufferGeometry, type Material } from 'three'
 import { describe, expect, it } from 'vitest'
 import { CARS } from '../../src/core/cars'
 import { createCar } from '../../src/core/vehicle'
 import { createCarModel } from '../../src/view/carModel'
+import { cockpitView } from '../../src/view/chaseCamera'
+
+const visible = (o: Object3D | null): boolean => !o || o.visible && visible(o.parent)
 
 describe.each(CARS)('$name', spec => {
   const model = createCarModel(spec, '#ffc72c')
@@ -27,6 +30,18 @@ describe.each(CARS)('$name', spec => {
       expect(Math.min(Math.abs(at.z - spec.toFront), Math.abs(at.z + spec.toRear))).toBeLessThan(0.1)
       expect(Math.max(Math.abs(box.min.x), box.max.x)).toBeLessThan(spec.width / 2 + 0.03)
     }
+  })
+
+  it('has a free view of the road from the seat', () => {
+    model.setInside(true)
+    model.object.updateMatrixWorld(true)
+    const { position } = cockpitView(createCar({ x: 0, y: 0, z: 0, heading: 0 }), model.eye)
+    const hits = (right: number, down: number) => new Raycaster(position, new Vector3(-right, -down, 1).normalize())
+      .intersectObject(model.object).filter(hit => (hit.object as Mesh<BufferGeometry, Material>).material.colorWrite && visible(hit.object))
+    // The road from 12 m on, a bend to the left and to the right, and the horizon.
+    for (const [right, down] of [[0, position.y / 12], [-0.3, 0.02], [0.3, 0.02], [0, 0]]) expect(hits(right, down)).toEqual([])
+    expect(hits(0, 0.8).length).toBeGreaterThan(0)
+    model.setInside(false)
   })
 
   it('has at most 40,000 triangles', () => {

@@ -6,6 +6,7 @@ import type { CarSpec } from '../core/cars'
 import { clamp, lerp, smoothstep, wrapPi } from '../core/math'
 import { G, type CarState } from '../core/vehicle'
 import { SHAPES, type CarShape, type Point } from './carShapes'
+import { createCockpit, type Cockpit, type Seat } from './cockpit'
 import { disposeTree } from './stage'
 
 export type CarModel = {
@@ -16,6 +17,10 @@ export type CarModel = {
   setLamps(on: boolean): void
   /** The tail lamps shine through the fog, as strongly as `opacity`. */
   setTailsInFog(opacity: number): void
+  /** Where the driver's eyes are. */
+  eye: Seat
+  /** Shows the inside instead of the outside. The shadow on the road stays. */
+  setInside(on: boolean): void
   dispose(): void
 }
 
@@ -40,6 +45,8 @@ export function createCarModel(spec: CarSpec, colour: string, ghost = false): Ca
     tail: new THREE.MeshStandardMaterial({ color: 0x9c120b, emissive: 0xff1a0a, emissiveIntensity: 0.35, roughness: 0.25 }),
     plate: new THREE.MeshStandardMaterial({ color: 0xf4f3ea, roughness: 0.6 })
   }
+  /** Takes the place of the paint while the player sits inside. */
+  const hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   type Part = keyof typeof materials
   const parts: Record<Part, THREE.BufferGeometry[]> = { paint: [], glass: [], trim: [], alloy: [], lamp: [], tail: [], plate: [] }
   const w = spec.width, half = w / 2, bend = bends(shape, half)
@@ -114,11 +121,26 @@ export function createCarModel(spec: CarSpec, colour: string, ghost = false): Ca
     object.traverse(part => { part.castShadow = false })
   }
 
+  const eye: Seat = [...shape.eye, half * shape.narrow * 0.5]
+  let cockpit: Cockpit | null = null
+  /** Only built when somebody gets in. */
+  const createInside = () => {
+    const [glassX] = shape.cabin[shape.cabin.length - 1]
+    const mirrors = [-1, 1].map(side => new THREE.BoxGeometry(0.15, 0.13, 0.2).translate(shape.mirror[0], shape.mirror[1], side * (half + 0.05)))
+    const inside = createCockpit(spec, shape, eye, [
+      ...[-1, 1].map(side => bend.cabin(pillars(shape, side * half * 0.94))), bend.cabin(extrude(rounded(shape.roof, 0.05), w * 0.955))
+    ], merged([bend.body(extrude(bonnetShape(shape, glassX - 0.15), w)), ...mirrors]), materials.paint)
+    inside.object.rotation.y = -Math.PI / 2
+    object.add(inside.object)
+    return inside
+  }
+
   let lastSpeed: number | null = null, tail = 0.35
   let squat = 0, lean = 0
   return {
-    object,
+    object, eye,
     update(car, speed, dt) {
+      cockpit?.update(car)
       object.position.set(car.x, car.y, car.z)
       object.rotation.set(-car.pitch, car.h, car.roll)
       for (const { hub, spin, steers } of wheels) {
@@ -142,10 +164,20 @@ export function createCarModel(spec: CarSpec, colour: string, ghost = false): Ca
       materials.lamp.emissiveIntensity = on ? 3 : 0.9
     },
     setTailsInFog(opacity) { Object.assign(materials.tail, { fog: false, transparent: true, opacity }) },
+    setInside(on) {
+      if (on === (cockpit?.object.visible ?? false)) return
+      cockpit ??= createInside()
+      cockpit.object.visible = on
+      // Hidden like this, the car still throws its shadow. The bonnet needs the paint.
+      for (const [part, material] of Object.entries(materials)) if (part !== 'paint') material.colorWrite = material.depthWrite = !on
+      shell.children.forEach(m => { if ((m as THREE.Mesh).material === (on ? materials.paint : hidden)) (m as THREE.Mesh).material = on ? hidden : materials.paint })
+    },
     setColour(next) { materials.paint.color.set(next) },
     dispose() {
       disposeTree(object)
       Object.values(materials).forEach(m => m.dispose())
+      hidden.dispose()
+      cockpit?.dispose()
     }
   }
 }
@@ -190,6 +222,13 @@ function bodyShape({ body, wheel: { radius } }: CarShape, axles: number[], arch:
   outline.forEach((p, i) => i ? shape.lineTo(...p) : shape.moveTo(...p))
   shape.closePath()
   return shape
+}
+
+/** The part of the body in front of `from`. */
+function bonnetShape({ body }: CarShape, from: number): THREE.Shape {
+  const ahead = body.filter(p => p[0] > from), before = body.filter(p => p[0] <= from).pop()!
+  const y = lerp(before[1], ahead[0][1], (from - before[0]) / (ahead[0][0] - before[0]))
+  return rounded([[from, ahead[ahead.length - 1][1]], [from, y], ...ahead], 0.16)
 }
 
 function extrude(shape: THREE.Shape, width: number, bevel = 0.045, steps = 14): THREE.BufferGeometry {

@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import { createCar } from '../../src/core/vehicle'
-import { createChase, sensorsView } from '../../src/view/chaseCamera'
+import { cockpitView, createChase, sensorsView } from '../../src/view/chaseCamera'
 import { interpolateCar } from '../../src/view/carModel'
 
 const flat = () => 0
@@ -61,4 +61,21 @@ it('looks down on the car, with 70 m of road ahead of it in the picture', () => 
     expect(far.y).toBeGreaterThan(me.y)
     expect(far.y).toBeLessThan(0.85)
   }
+})
+
+it('sits in the cockpit on the right, and looks where the car points', () => {
+  const ahead = cockpitView(car({ x: 10, y: 1, z: 5 }), [0.2, 1.3, 0.4])
+  // Heading 0 points along z, and right is -x.
+  expect(ahead.position.toArray()).toEqual([expect.closeTo(9.6), expect.closeTo(2.3), expect.closeTo(5.2)])
+  expect(ahead.target.x).toBeCloseTo(9.6)
+  expect(ahead.target.z).toBeGreaterThan(10)
+  const turned = cockpitView(car({ h: Math.PI / 2 }), [0.2, 1.3, 0.4])
+  expect(turned.position.toArray()).toEqual([expect.closeTo(0.2), expect.closeTo(1.3), expect.closeTo(0.4)])
+  expect(turned.target.x).toBeGreaterThan(5)
+})
+
+it('tips with the car in the cockpit', () => {
+  const uphill = cockpitView(car({ pitch: 0.2 }), [0, 1.3, 0]), level = cockpitView(car(), [0, 1.3, 0])
+  expect(uphill.target.y - uphill.position.y).toBeGreaterThan(level.target.y - level.position.y + 1)
+  expect(cockpitView(car({ roll: 0.2 }), [0, 1.3, 0]).up.x).not.toBeCloseTo(0)
 })

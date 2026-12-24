@@ -169,3 +169,34 @@ describe('watching', () => {
     expect(m.over()).toBe(false)
   })
 })
+
+describe('drift score', () => {
+  const turn = { ...up, up: false, right: true, handbrake: true }
+  /** Speeds up on the straight at the start, then pulls the handbrake in a turn. */
+  const slide = (m: ReturnType<typeof make>) => {
+    for (let k = 0; k < 2000 && m.drive.car.u < 17; k++) m.step(driveByScript(m.drive))
+    for (let k = 0; k < 90 && m.drift().now === 0; k++) m.step(turn)
+  }
+
+  it('the player scores by sliding, and loses that drift when put back', () => {
+    const m = make()
+    slide(m)
+    expect(m.drift().now).toBeGreaterThan(0)
+    m.reset()
+    expect(m.drift()).toEqual({ now: 0, total: 0 })
+  })
+
+  it('stops when the AI takes the wheel', () => {
+    const m = make()
+    slide(m)
+    m.swap()
+    run(m, 100)
+    expect(m.drift()).toEqual({ now: 0, total: 0 })
+  })
+
+  it('a clean drive without the handbrake scores almost nothing', () => {
+    const m = make()
+    finish(m)
+    expect(m.drift().total).toBeLessThan(50)
+  })
+})

@@ -2,7 +2,7 @@
 
 import type { RawInput } from '../core/controls'
 
-export type TouchButton = 'left' | 'right' | 'up' | 'down'
+export type TouchButton = 'left' | 'right' | 'up' | 'down' | 'handbrake'
 export type Touch = {
   press(id: number, button: TouchButton): void
   release(id: number): void

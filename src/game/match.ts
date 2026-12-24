@@ -3,6 +3,7 @@
 import { carById } from '../core/cars'
 import type { RawInput } from '../core/controls'
 import { createDrive, driveOn, resetCar, stepDrive, totalTime, type Drive, type DriveEvent } from '../core/drive'
+import { createDrift, type DriftScore } from '../core/drift'
 import { gaveUp, setbacks } from '../core/exam'
 import { createRace } from '../core/race'
 import { createRecorder, type Refusal, type Taught } from '../core/recording'
@@ -28,6 +29,8 @@ export type Match = {
   reset(): void
   pilot(): 'you' | 'ai'
   drivenBy(): 'you' | 'ai' | 'both'
+  /** What the player has scored by sliding. */
+  drift(): DriftScore
   ghost(): Drive | null
   gap(): number | null
   /** The AI has the wheel and keeps failing at the same place. */
@@ -41,7 +44,7 @@ const SAME_PLACE = 50, TRIES = 3
 
 export function createMatch(choice: Choice, { help, mine, rival, watch }: MatchOptions): Match {
   const car = carById(choice.car), drive = createDrive(choice.route, car, help)
-  const recorder = createRecorder(), race = createRace()
+  const recorder = createRecorder(), race = createRace(), drift = createDrift()
   let ghost = rival && !watch ? driveOn(drive, car, false) : null
   const ghostStuck = createStuckWatch()
   let pilot: 'you' | 'ai' = watch ? 'ai' : 'you'
@@ -70,6 +73,7 @@ export function createMatch(choice: Choice, { help, mine, rival, watch }: MatchO
       if (pilot === 'you') {
         if (!drive.swapped) recorder.before(drive)
         event = stepDrive(drive, raw)
+        drift.step(drive, event)
         if (!drive.swapped) recorder.after(drive, event)
       } else {
         event = stepDrive(drive, mine(drive))
@@ -96,6 +100,7 @@ export function createMatch(choice: Choice, { help, mine, rival, watch }: MatchO
       // The keyboard steering goes on from what the car is doing now.
       drive.input = { ...drive.applied }
       since = { setbacks: setbacks(drive), time: totalTime(drive) }
+      drift.lose()
       ghost = null
       stuck = createStuckWatch()
       failedAt = []
@@ -103,10 +108,12 @@ export function createMatch(choice: Choice, { help, mine, rival, watch }: MatchO
     reset() {
       if (drive.status !== 'driving') return
       const event = resetCar(drive, 'reset')
+      drift.lose()
       if (pilot === 'you') recorder.setback(event)
     },
     pilot: () => pilot,
     drivenBy: () => !drive.swapped ? 'you' : watch && !tookWheel ? 'ai' : 'both',
+    drift: drift.read,
     ghost: () => ghost,
     gap: () => ghost ? race.gap() : null,
     aiStuck() {

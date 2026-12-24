@@ -14,13 +14,16 @@ const CONTROLS: Record<Used, [control: string, does: string][]> = {
     ['Space', 'Handbrake'],
     ['R', 'Get back on the road'],
     ['T', 'Swap with your AI'],
+    ['C', 'Change view'],
     ['M', 'Sound on or off'],
     ['Esc', 'Pause']
   ],
   touch: [
     ['Left thumb', 'Steer'],
     ['Right thumb', 'Accelerate and brake'],
+    ['P', 'Handbrake'],
     ['Let AI drive', 'Swap with your AI'],
+    ['Camera', 'Change view'],
     ['Pause', 'Get back on the road']
   ],
   gamepad: [
@@ -29,6 +32,7 @@ const CONTROLS: Record<Used, [control: string, does: string][]> = {
     ['A', 'Handbrake'],
     ['B', 'Get back on the road'],
     ['Y', 'Swap with your AI'],
+    ['X', 'Change view'],
     ['Start', 'Pause']
   ]
 }

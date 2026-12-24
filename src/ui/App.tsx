@@ -8,7 +8,7 @@ import { createGame, type Drivers, type Game } from '../game/game'
 import { loadReadyMades } from '../game/readyMade'
 import { openStorage, type Storage } from '../game/storage'
 import { createPracticeClient } from '../practice/client'
-import { createBestDrives } from './bestDrives'
+import { createBestDrifts, createBestDrives } from './bestDrives'
 import { Brain } from './Brain'
 import { Drivers as DriversScreen } from './Drivers'
 import { raceChoice } from './driversModel'
@@ -35,7 +35,7 @@ export function App() {
   const [parts, setParts] = useState<Parts | null>(null)
   const [failed, setFailed] = useState(false)
   const [, refresh] = useReducer((n: number) => n + 1, 0)
-  const finished = useRef<{ drive: Drive; best: number[] | null } | null>(null)
+  const finished = useRef<{ drive: Drive; best: number[] | null; bestDrift: number | null } | null>(null)
   /** What the menus show. The game gets it when the player starts. */
   const [choice, setChoice] = useState(FIRST_CHOICE)
   const [page, setPage] = useState(pageNow)
@@ -87,9 +87,11 @@ export function App() {
       }
       const g = game, coach = createCoach({ loaded, storage, client })
       const bestDrives = createBestDrives(loaded.best, best => { void storage.saveBest(best) })
+      const bestDrifts = createBestDrifts(loaded.drift, best => { void storage.saveDrift(best) })
       g.setHelp(loaded.help)
       g.setSound(loaded.sound)
-      let sound = loaded.sound
+      g.setCockpit(loaded.cockpit)
+      let { sound, cockpit } = loaded
 
       let last: Drivers | null = null
       coach.subscribe(() => {
@@ -102,12 +104,15 @@ export function App() {
       g.subscribe(() => {
         const drive = g.drive(), phase = g.phase()
         if (phase === 'finished' && finished.current?.drive !== drive) {
-          const own = g.drivenBy() === 'you', ghost = g.ghost()
-          finished.current = { drive, best: own ? bestDrives.add(bestKey(g.choice()), drive.sections) : null }
+          const own = g.drivenBy() === 'you', ghost = g.ghost(), key = bestKey(g.choice())
+          finished.current = {
+            drive, best: own ? bestDrives.add(key, drive.sections) : null, bestDrift: own ? bestDrifts.add(key, g.drift().total) : null
+          }
           if (g.rival() === 'mine' && ghost?.status === 'finished' && totalTime(ghost) < totalTime(drive)) coach.lostRace()
         }
         if (phase !== 'practice' && phase !== 'graphicsLost') coach.stop()
         if (g.sound() !== sound) void storage.saveSound(sound = g.sound())
+        if (g.cockpit() !== cockpit) void storage.saveCockpit(cockpit = g.cockpit())
         refresh()
       })
       setChoice(first)
@@ -220,7 +225,7 @@ export function App() {
       case 'finished':
         return finished.current && (
           <Results
-            game={game} best={finished.current.best} problem={coach.problem()}
+            game={game} best={finished.current.best} bestDrift={finished.current.bestDrift} problem={coach.problem()}
             onTeach={() => {
               const taught = game.taught()
               if (!taught || typeof taught === 'string') return
