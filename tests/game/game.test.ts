@@ -141,6 +141,20 @@ it('races the ready-made driver until the AI can finish', () => {
   expect(game.rival()).toBeNull()
 })
 
+it('races the ready-made driver when asked to, also on restart, but not the next time', () => {
+  game.setDrivers({ ...mine, mineCanFinish: true, readyMade: shipped })
+  game.start(road, 'readyMade')
+  expect(game.rival()).toBe('readyMade')
+  game.restart()
+  expect(game.rival()).toBe('readyMade')
+  game.start(road)
+  expect(game.rival()).toBe('mine')
+  game.start(road, 'readyMade')
+  game.leave()
+  game.start(road)
+  expect(game.rival()).toBe('mine')
+})
+
 it('T swaps and changes the colour, but only while driving', () => {
   game.setDrivers({ ...mine, mineCanFinish: true, readyMade: null })
   game.start(road)

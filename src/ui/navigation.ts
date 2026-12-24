@@ -7,7 +7,7 @@ export const PLAY = '#play'
 
 /** A drive cannot be reopened, so its address shows the routes. */
 export const pageOf = (hash: string): Page =>
-  hash === '#routes' || hash === PLAY ? 'routes' : hash === '#sensors' ? 'sensors' : 'garage'
+  hash === '#routes' || hash === PLAY ? 'routes' : hash === '#sensors' ? 'sensors' : hash === '#drivers' ? 'drivers' : 'garage'
 
 /** What the game does when the address changes. After 'pause' the address of the drive has to come back. */
 export function answerTo(hash: string, phase: GamePhase): 'show' | 'stay' | 'pause' | 'leave' {

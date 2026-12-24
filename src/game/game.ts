@@ -39,7 +39,8 @@ export type Game = {
   showSensors(on: Sensors | null): void
   /** Whether a menu lets the player see the car. */
   setVisible(on: boolean): void
-  start(c: Choice): void
+  /** With 'readyMade' it is raced even when the player's AI can finish, until the next start. */
+  start(c: Choice, against?: 'readyMade'): void
   /** Lets the player's AI drive alone. */
   watch(c: Choice): void
   /** Who drives from the next drive on. */
@@ -88,7 +89,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   let phaseBeforeLoss: GamePhase = 'start'
   let mine: Driver = () => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0 })
   let mineCanFinish = false, readyMade: Driver | null = null
-  let watching = false, rival: Rival = null
+  let watching = false, rival: Rival = null, asked: 'readyMade' | undefined
   let choice = first, match: Match = createMatch(first, { help, mine, rival: null, watch: false }), drive = match.drive
   let practice: PracticeMotion | null = null, practiceNow: ReturnType<PracticeMotion['at']> = null
   let stage: Stage, world: World, slowCars: SlowCars | null = null, sensorView: SensorView, model: CarModel, ghostModel: CarModel
@@ -158,12 +159,13 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     stage.dispose()
   }
   const paint = () => model.setColour(match.pilot() === 'ai' || fromAbove ? AI_COLOUR : YOUR_COLOUR)
-  const newDrive = (next: Choice, watch = false) => {
+  const newDrive = (next: Choice, watch = false, against?: 'readyMade') => {
     const redraw = !sameRoad(next.route, choice.route), otherCar = next.car !== choice.car
     choice = next
     watching = watch
+    asked = against
     fromAbove = null
-    rival = watch ? null : mineCanFinish ? 'mine' : readyMade && 'readyMade'
+    rival = watch ? null : mineCanFinish && !(against && readyMade) ? 'mine' : readyMade && 'readyMade'
     match = createMatch(choice, { help, mine, rival: rival === 'mine' ? mine : rival && readyMade, watch })
     drive = match.drive
     practice = practiceNow = null
@@ -305,8 +307,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       stale = true
     },
     setVisible(on) { visible = on },
-    start(next) {
-      newDrive(next)
+    start(next, against) {
+      newDrive(next, false, against)
       enter('driving')
     },
     watch(next) {
@@ -348,7 +350,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     pause() { if (phase === 'driving') enter('paused') },
     resume() { if (phase === 'paused') enter('driving') },
     restart() {
-      newDrive(choice, watching)
+      newDrive(choice, watching, asked)
       enter('driving')
     },
     leave() {

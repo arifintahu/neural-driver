@@ -94,7 +94,7 @@ it('describes the setup', () => {
     .toBe('Grand Prix circuit, track car, night, no obstacles')
   expect(setupLine({ car: 'suv', route: { ...road, type: 'snow', weather: 'rain', obstacles: 'lots' } }))
     .toBe('Snow pass, SUV, snowfall, lots of obstacles')
-  expect(setupLine({ car: 'jeep', route: { ...road, type: 'forest', weather: 'rain' } })).toBe('Forest trail, jeep, rain, some obstacles')
+  expect(setupLine({ car: 'jeep', route: { ...road, type: 'forest', weather: 'rain' } })).toBe('Forest trail, off-roader, rain, some obstacles')
 })
 
 it('uses no research words', () => {

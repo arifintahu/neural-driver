@@ -9,6 +9,8 @@ import { loadReadyMades } from '../game/readyMade'
 import { openStorage, type Storage } from '../game/storage'
 import { createPracticeClient } from '../practice/client'
 import { createBestDrives } from './bestDrives'
+import { Drivers as DriversScreen } from './Drivers'
+import { raceChoice } from './driversModel'
 import { Garage } from './Garage'
 import { Hud } from './Hud'
 import { answerTo, pageOf, PLAY } from './navigation'
@@ -55,7 +57,7 @@ export function App() {
   }, [parts])
 
   const phase = parts?.game.phase()
-  useEffect(() => { parts?.game.setVisible(page !== 'routes') }, [parts, page])
+  useEffect(() => { parts?.game.setVisible(page === 'garage' || page === 'sensors') }, [parts, page])
   useEffect(() => {
     if (phase === 'start') parts?.game.showSensors(page === 'sensors' ? choice.sensors : null)
   }, [parts, page, phase, choice.sensors])
@@ -141,12 +143,12 @@ export function App() {
         game.setDrivers(coach.drivers(c))
         run(c)
         // Leaving the drive leads to the routes, wherever it was started.
-        if (page === 'sensors') history.replaceState(null, '', '#routes')
+        if (page !== 'routes') history.replaceState(null, '', '#routes')
         location.hash = PLAY
         setBuilding(false)
       }, 50)
     }
-    const drive = () => begin(game.start), watch = () => begin(game.watch)
+    const drive = () => begin(c => game.start(c)), watch = () => begin(game.watch)
     const practise = () => begin(c => {
       game.practise(c)
       coach.practise(c)
@@ -167,6 +169,14 @@ export function App() {
             <SensorScreen
               sensors={choice.sensors} onChange={sensors => pick({ ...choice, sensors })} problem={coach.problem()}
               onPractise={coach.canPractise() ? practise : null}
+            />
+          )
+        }
+        if (page === 'drivers') {
+          return (
+            <DriversScreen
+              coach={coach} type={choice.route.type} onPractise={practise}
+              onRace={type => begin(c => game.start(c, 'readyMade'), raceChoice(choice, type))}
             />
           )
         }
@@ -204,7 +214,7 @@ export function App() {
               })
             }}
             onDrive={drive} onAgain={game.restart} onChangeRoute={changeRoute}
-            onNewRoad={() => begin(game.start, { ...choice, route: { ...choice.route, seed: newSeed() } })}
+            onNewRoad={() => begin(c => game.start(c), { ...choice, route: { ...choice.route, seed: newSeed() } })}
           />
         )
       case 'practice':

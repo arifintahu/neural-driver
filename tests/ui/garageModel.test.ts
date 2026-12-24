@@ -21,6 +21,7 @@ it('describes every car', () => {
     'Sticks to tarmac and hates everything else.'
   ])
   expect(garageModel('track', null).name).toBe('Track car')
+  expect(garageModel('jeep', null).name).toBe('Off-roader')
 })
 
 it('gives the lowest car 20 and the highest 95 in every bar', () => {

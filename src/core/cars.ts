@@ -54,7 +54,7 @@ const MPV: CarSpec = {
 }
 
 const JEEP: CarSpec = {
-  id: 'jeep', name: 'Jeep',
+  id: 'jeep', name: 'Off-roader',
   length: 4.2, width: 1.85, height: 1.85,
   mass: 1800, toFront: 1.15, toRear: 1.3, yawInertia: 2900,
   engineForce: 9000, power: 120000, brakeForce: 15500, drag: 0.7, rolling: 330,

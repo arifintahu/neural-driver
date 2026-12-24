@@ -22,8 +22,8 @@ it('describes the four kinds of road', () => {
   expect(panels.map(p => [p.name, p.line, p.facts])).toEqual([
     ['Coast road', 'Fast bends above the sea, with roadworks to dodge.', '5 km, tarmac, best with the crossover'],
     ['Grand Prix circuit', 'Kerbs, gravel traps and a full grandstand.', '3 laps of 1.5 km, tarmac, best with the track car'],
-    ['Forest trail', 'Loose dirt, rocks and fallen logs under the pines.', '3.5 km, dirt, best with the jeep'],
-    ['Snow pass', 'Icy ruts and very little grip. Brake twice as early.', '4.5 km, snow and ice, best with the jeep']
+    ['Forest trail', 'Loose dirt, rocks and fallen logs under the pines.', '3.5 km, dirt, best with the off-roader'],
+    ['Snow pass', 'Icy ruts and very little grip. Brake twice as early.', '4.5 km, snow and ice, best with the off-roader']
   ])
 })
 

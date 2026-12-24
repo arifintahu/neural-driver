@@ -46,7 +46,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 .brand { display: flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 900; }
 .brand svg { color: var(--you); }
 .top-bar nav { display: flex; gap: 4px; }
-.top-bar a { display: flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 8px; color: #fff; font-weight: 700; text-decoration: none; }
+.top-bar a { display: flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 8px; color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .top-bar a:hover { background: #26343f; }
 .top-bar a[aria-current] { background: #fff; color: var(--ink); }
 .top-bar :focus-visible { outline-color: var(--you); box-shadow: none; }
@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 label { position: relative; cursor: pointer; touch-action: manipulation; }
 
-.garage, .routes, .sensors { position: fixed; inset: 0; overflow: auto; display: grid; grid-template-rows: auto 1fr; }
+.garage, .routes, .drivers, .sensors { position: fixed; inset: 0; overflow: auto; display: grid; grid-template-rows: auto 1fr; }
 /* Haze behind the name, so it stays readable in front of trees and at night. */
 .garage { background: radial-gradient(56vw 300px at 14vw 130px, rgb(230 236 240 / 0.94) 45%, transparent); }
 .garage.night { background: none; }
@@ -116,6 +116,25 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 .go { margin-left: auto; display: flex; gap: 12px; }
 .go .button { display: flex; align-items: center; gap: 10px; min-height: 64px; }
 .routes .problem { margin: 0 40px 24px; background: var(--mist); }
+
+/* AI drivers */
+.drivers { background: var(--mist); }
+.drivers main { display: grid; grid-template-columns: 420px minmax(0, 1fr); align-content: start; gap: 40px; padding: 40px; }
+.your-ai { align-self: start; display: grid; gap: 18px; background: var(--ai); color: #fff; }
+.your-ai dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 12px 0; border-top: 2px solid #3b7ce0; }
+.your-ai dd { font-weight: 800; }
+.your-ai .button { background: #fff; color: var(--ink); }
+.your-ai .button:hover { background: var(--mist); }
+.your-ai :focus-visible { outline-color: #fff; box-shadow: 0 0 0 3px var(--ink); }
+.ready-made ul { display: grid; gap: 16px; margin: 20px 0 0; padding: 0; list-style: none; }
+.ready-made li { position: relative; min-height: 164px; padding-left: 200px; overflow: hidden; }
+.ready-made img { position: absolute; left: 0; top: 0; width: 200px; height: 100%; object-fit: cover; }
+.ready-made li > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 4px 24px; min-height: 164px; padding: 16px 24px; }
+.ready-made li > div > * { grid-column: 1; }
+.ready-made h3 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.2; }
+.ready-made .version { color: var(--ai); font-weight: 700; }
+.ready-made .actions { grid-area: 1 / 2 / span 4 / auto; align-self: center; min-width: 170px; }
+.ready-made .actions[role='group'] { grid-area: auto / 1 / auto / -1; margin-top: 8px; }
 
 /* Sensors */
 .sensors main { display: grid; grid-template-columns: 440px 300px; justify-content: space-between; gap: 24px; padding: 32px 40px 40px; }
@@ -261,6 +280,11 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .cars label { font-size: 16px; }
   .on .road-card strong { font-size: 30px; }
   .ai-strip, .route-bar { padding-inline: 24px; }
+  .drivers main { grid-template-columns: 340px minmax(0, 1fr); gap: 24px; padding: 24px; }
+  .ready-made li { padding-left: 150px; }
+  .ready-made img { width: 150px; }
+  .ready-made li > div { grid-template-columns: minmax(0, 1fr); }
+  .ready-made .actions:not([role]) { grid-area: auto; grid-template-columns: 1fr 1fr; min-width: 0; margin-top: 8px; }
   .route-bar { gap: 12px; }
   .hud { inset: 20px; }
   .views button { padding: 0 6px; }
@@ -283,6 +307,7 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .sees select { display: block; }
   .watching .notice { top: 132px; left: auto; right: 0; transform: none; }
   .routes main { grid-template-rows: auto; align-content: start; }
+  .drivers main { grid-template-columns: 1fr; gap: 24px; padding: 16px; }
   .roads { display: grid; grid-template-columns: 1fr 1fr; }
   .roads label { min-height: 260px; }
 }
@@ -298,6 +323,9 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .road-card { left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 10px 12px; font-size: 16px; }
   .choices { flex-wrap: wrap; }
   .sensors main { grid-template-columns: 1fr; padding: 16px; }
+  .ready-made li { padding-left: 0; }
+  .ready-made img { position: static; display: block; width: 100%; height: 130px; }
+  .top-bar a { padding: 0 12px; }
   .ai-strip { flex-wrap: wrap; }
   .ai-strip p { flex-basis: 100%; }
   .actions.wide { grid-template-columns: 1fr; }

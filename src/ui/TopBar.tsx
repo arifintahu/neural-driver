@@ -1,7 +1,7 @@
-/** The sensors are opened from the other two, so they are not in the bar. */
-export type Page = 'garage' | 'routes' | 'sensors'
+/** The sensors are opened from the other pages, so they are not in the bar. */
+export type Page = 'garage' | 'routes' | 'drivers' | 'sensors'
 
-const PAGES: [Page, string][] = [['garage', 'Garage'], ['routes', 'Routes']]
+const PAGES: [Page, string][] = [['garage', 'Garage'], ['routes', 'Routes'], ['drivers', 'AI drivers']]
 
 export function TopBar({ page }: { page: Page }) {
   return (
