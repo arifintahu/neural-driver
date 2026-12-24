@@ -25,6 +25,7 @@ import { createMatch, type Driver, type Match } from './match'
 import { createPracticeMotion, type PracticeMotion } from './practiceMotion'
 import { createSound } from './sound'
 import { crashVolume, soundOf } from './soundModel'
+import { createSpeedMeter } from './speedMeter'
 import type { Touch } from './touch'
 
 export type GamePhase = 'start' | 'driving' | 'paused' | 'finished' | 'practice' | 'graphicsLost'
@@ -80,6 +81,8 @@ export type Game = {
   setHelp(on: boolean): void
   sound(): boolean
   setSound(on: boolean): void
+  /** How fast the picture is drawn, and its quality and size in pixels. */
+  speed(): { fps: number; slowest: number; quality: Quality; width: number; height: number }
   /** Called on every change of phase or road, and 10 times a second while driving or practising. */
   subscribe(fn: () => void): () => void
   dispose(): void
@@ -116,6 +119,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
 
   const phone = window.matchMedia('(pointer: coarse)').matches
   const controls = createControls(window, () => navigator.getGamepads?.() ?? [], phone), clock = createClock(), chase = createChase(), sound = createSound()
+  let meter = createSpeedMeter()
   const picker = createQualityPicker(quality), listeners = new Set<() => void>()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const carAt = new THREE.Vector3()
@@ -128,6 +132,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     phase = next
     stale = true
     clock.reset()
+    meter = createSpeedMeter()
     controls.releaseAll()
     if (phase !== 'driving') sound.update(null)
     notify()
@@ -303,6 +308,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     draw(alpha, Math.min(elapsed, 0.1))
     sound.update(soundOf(drive))
 
+    meter.frame(elapsed * 1000)
     const better = picker.frame(elapsed)
     if (better) setQuality(better)
     sinceNotify += elapsed
@@ -399,6 +405,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       sound.setMuted(!on)
       notify()
     },
+    speed: () => ({ ...meter.read(), quality, width: canvas.width, height: canvas.height }),
     subscribe(fn) {
       listeners.add(fn)
       return () => { listeners.delete(fn) }

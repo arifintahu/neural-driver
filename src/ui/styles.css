@@ -286,6 +286,8 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 .sees select { display: none; width: 100%; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; color: inherit; font: inherit; pointer-events: auto; }
 .sees p { padding: 10px 14px 8px; font-size: 17px; line-height: 1.35; }
 .watching .notice { top: 124px; }
+.speed-card { width: 260px; padding: 12px 16px; display: grid; justify-items: start; gap: 8px; }
+.speed-card button { min-width: 88px; min-height: 44px; border-radius: 8px; background: var(--mist); font-weight: 700; }
 .hud-bottom { left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 12px; }
 .lap-map { display: grid; justify-items: start; gap: 12px; }
 .lap { padding: 10px 20px; font-size: 22px; font-weight: 800; }

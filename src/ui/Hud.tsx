@@ -5,6 +5,7 @@ import { hudModel } from './hudModel'
 import { aiDoing, gapModel } from './raceModel'
 import { RouteMap } from './RouteMap'
 import { SensorViews } from './SensorViews'
+import { SHOW_SPEED, SpeedCard } from './SpeedCard'
 import { TouchControls } from './TouchControls'
 
 export function Hud({ game }: { game: Game }) {
@@ -39,6 +40,7 @@ export function Hud({ game }: { game: Game }) {
           </div>
         )}
         {pilot === 'ai' && <Doing input={drive.applied} />}
+        {SHOW_SPEED && <SpeedCard game={game} />}
       </div>
 
       {notice && (
