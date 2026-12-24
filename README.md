@@ -128,8 +128,8 @@ slow cars: one with radar and one without. Both learn from the same drive for 20
 
 | | Slow cars hit | Better in |
 |---|---|---|
-| With radar | 11% | 5 of 5 seeds |
-| Without radar | 58% | none |
+| With radar | 16% | 5 of 5 seeds |
+| Without radar | 65% | none |
 
 The hit rate is the share of the slow cars it reached that it drove into, on roads it had not seen.
 
