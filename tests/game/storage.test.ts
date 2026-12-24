@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rng } from '../../src/core/math'
 import type { Recording } from '../../src/core/recording'
 import type { RouteType } from '../../src/core/route'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 import { createStudent } from '../../src/core/student'
 import { bestKey, type Choice } from '../../src/game/choice'
 import { openStorage } from '../../src/game/storage'
@@ -10,7 +11,7 @@ import { openStorage } from '../../src/game/storage'
 let factory: IDBFactory
 beforeEach(() => { factory = new IDBFactory() })
 const student = createStudent(rng(1), 'coast'), snow = createStudent(rng(2), 'snow')
-const choice: Choice = { car: 'suv', route: { type: 'snow', seed: 12, weather: 'fog', obstacles: 'lots' } }
+const choice: Choice = { car: 'suv', route: { type: 'snow', seed: 12, weather: 'fog', obstacles: 'lots' }, sensors: { ...DEFAULT_SENSORS, close: true } }
 const on = (seed: number) => bestKey({ car: 'crossover', route: { type: 'coast', seed, weather: 'clear', obstacles: 'some' } })
 
 const drive = (seed: number, type: RouteType = 'coast'): Recording => ({
@@ -72,6 +73,14 @@ it('finds the AI, drives and best times saved by phase 2', async () => {
   const later = await (await openStorage(factory)).load()
   expect(later.students.coast!.lessons).toBe(9)
   expect(later.best).toEqual({ [on(3)]: [9, 18, 27, 36] })
+})
+
+it('finds an AI saved by phase 3, and does not call it damaged', async () => {
+  const setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'suv', sensors: 'all' }
+  await write('values', { ...student, setup }, 'student:coast')
+  const { students, problem } = await (await openStorage(factory)).load()
+  expect(problem).toBe('none')
+  expect(students.coast!.setup).toEqual({ ...setup, sensors: { lidar: true, camera: true, radar: true, close: false } })
 })
 
 it('saving the snow AI leaves the coast AI alone, and remembers which one was trained last', async () => {

@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest'
 import { rng } from '../../src/core/math'
 import { ROUTE_TYPES, type RouteSpec } from '../../src/core/route'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 import { createStudent, type Student } from '../../src/core/student'
 import { setupOf, type Choice } from '../../src/game/choice'
 import { garageModel } from '../../src/ui/garageModel'
 import { routesModel } from '../../src/ui/routesModel'
 
 const pick = (route: Partial<RouteSpec> = {}, car: Choice['car'] = 'crossover'): Choice =>
-  ({ car, route: { type: 'coast', seed: 4182, weather: 'clear', obstacles: 'some', ...route } })
+  ({ car, route: { type: 'coast', seed: 4182, weather: 'clear', obstacles: 'some', ...route }, sensors: DEFAULT_SENSORS })
 const blank = createStudent(rng(1), 'coast')
 const tested = (score: number, time?: number): Student => ({
   ...blank, setup: setupOf(pick()),
@@ -22,7 +23,7 @@ it('describes the four kinds of road', () => {
     ['Coast road', 'Fast bends above the sea, with roadworks to dodge.', '5 km, tarmac, best with the crossover'],
     ['Grand Prix circuit', 'Kerbs, gravel traps and a full grandstand.', '3 laps of 1.5 km, tarmac, best with the track car'],
     ['Forest trail', 'Loose dirt, rocks and fallen logs under the pines.', '3.5 km, dirt, best with the jeep'],
-    ['Snow pass', 'Icy ruts and very little grip. Brake twice as early.', '4.5 km, snow and ice, best with the SUV']
+    ['Snow pass', 'Icy ruts and very little grip. Brake twice as early.', '4.5 km, snow and ice, best with the jeep']
   ])
 })
 
@@ -30,6 +31,12 @@ it('says snowfall instead of rain on the snow pass', () => {
   const names = (type: RouteSpec['type']) => routesModel(pick({ type }), blank).weather.map(w => w.name)
   expect(names('coast')).toEqual(['Clear', 'Rain', 'Fog', 'Night'])
   expect(names('snow')).toEqual(['Clear', 'Snowfall', 'Fog', 'Night'])
+})
+
+it('offers slow cars everywhere but in the forest', () => {
+  const names = (type: RouteSpec['type']) => routesModel(pick({ type }), blank).obstacles.map(o => o.name)
+  for (const type of ['coast', 'circuit', 'snow'] as const) expect(names(type)).toEqual(['None', 'Some', 'Lots', 'Slow cars'])
+  expect(names('forest')).toEqual(['None', 'Some', 'Lots'])
 })
 
 it('names the layout', () => {
@@ -42,11 +49,15 @@ it('says how the AI does here', () => {
   expect(ai(tested(0.71))).toBe('Your AI gets 71% of the way.')
   expect(ai(tested(1))).toBe('Your AI gets 99% of the way.')
   expect(ai(tested(1, 204))).toBe('Your AI finishes this kind of road in 3:24.')
-  const untried = 'Your AI has not tried this car or weather yet. Practise once to find out how it does.'
-  expect(ai(tested(1, 204), pick({}, 'jeep'))).toBe(untried)
-  expect(ai(tested(1, 204), pick({ weather: 'fog' }))).toBe(untried)
-  expect(ai(tested(1, 204), pick({ obstacles: 'lots' })))
-    .toBe('Your AI has not tried this many obstacles yet. Practise once to find out how it does.')
+  const untried = (what: string) => `Your AI has not tried ${what} yet. Practise once to find out how it does.`
+  const noRadar = { ...DEFAULT_SENSORS, radar: false }
+  expect(ai(tested(1, 204), pick({}, 'jeep'))).toBe(untried('this car'))
+  expect(ai(tested(1, 204), pick({ weather: 'fog' }))).toBe(untried('this weather'))
+  expect(ai(tested(1, 204), pick({ obstacles: 'traffic' }))).toBe(untried('these obstacles'))
+  expect(ai(tested(1, 204), { ...pick(), sensors: noRadar })).toBe(untried('these sensors'))
+  expect(ai(tested(1, 204), { ...pick({ weather: 'fog' }), sensors: noRadar })).toBe(untried('this setup'))
+  const old = tested(1, 204)
+  expect(ai({ ...old, setup: { ...old.setup!, sensors: null } })).toBe(untried('these sensors'))
   expect(ai(tested(1, 204), pick({ seed: 7 }))).toBe('Your AI finishes this kind of road in 3:24.')
 })
 

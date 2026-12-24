@@ -94,8 +94,8 @@ export function createCoach({ loaded, storage, client, random = Math.random }: O
     readyMade: () => readyMade,
     canPractise: () => ofType().length > 0 || student.bestExam !== null,
     drivers: (c: Choice): Drivers => ({
-      mine: student.best, mineCanFinish: student.bestExam?.full?.finished ?? false,
-      readyMade: readyMadeFor(readyMade, c)?.student.best ?? null
+      mine: student.best, sensors: c.sensors, mineCanFinish: student.bestExam?.full?.finished ?? false,
+      readyMade: readyMadeFor(readyMade, c)?.student ?? null
     }),
 
     teach(drive: Recording, c: Choice) {

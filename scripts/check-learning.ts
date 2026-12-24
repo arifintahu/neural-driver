@@ -3,46 +3,14 @@
 // Run with `npm run check:learning`. Takes a few minutes.
 // With `-- --type snow` it checks another kind of road instead: 20 lessons after one drive, from nothing and from a coast AI.
 
-import { carById, type CarId } from '../src/core/cars'
-import { createKeyboardPlayer, recordDrive } from '../src/core/keyboardPlayer'
-import { rng } from '../src/core/math'
+import type { CarId } from '../src/core/cars'
 import type { Setup } from '../src/core/practice'
-import type { Recording } from '../src/core/recording'
-import type { Weights } from '../src/core/pilot'
-import { createStudent, type Student } from '../src/core/student'
 import type { RouteType } from '../src/core/route'
-import { createTraining, runLesson } from '../src/core/training'
+import { DEFAULT_SENSORS } from '../src/core/sensors'
+import { cleanDrive, mean, percent, train } from './lessons'
 
-const LESSONS = 10, LONG = 30, KEPT = 0.85, SEEDS = [1, 2, 3, 4, 5], NEEDED = 4, MOST_BATCHES = 2000
-const COAST: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
-
-function cleanDrive(seed: number, { type, weather, obstacles, car }: Setup): Recording {
-  for (let s = seed; ; s++) {
-    const { drive, taught } = recordDrive({ type, seed: s, weather, obstacles }, carById(car), createKeyboardPlayer(5, 0.04))
-    if (drive.penalty === 0 && typeof taught === 'object') return taught.recording
-  }
-}
-
-function train(seed: number, drive: Recording, teach: boolean, lessons: number, setup: Setup, from?: Weights): Student {
-  const r = rng(seed * 7717)
-  let student = createStudent(r, setup.type, from)
-  const training = createTraining(student, teach ? [drive] : [], drive.route, setup, r)
-  let copied = ''
-  if (teach) {
-    let checks = 0
-    training.copy(() => ++checks * 100 >= MOST_BATCHES)
-    copied = `copy ${percent(training.endCopy().latestScore!)}, `
-  }
-  const began = performance.now()
-  for (let k = 0; k < lessons; k++) student = runLesson(training)
-  const seconds = (performance.now() - began) / 1000 / lessons
-  console.log(`seed ${seed} ${setup.type} ${teach ? 'taught' : 'alone '}${from ? ' from coast' : ''} ${copied}${student.scores.map(percent).join(' ')}`
-    + ` | best ${percent(student.bestExam!.score)}, ${seconds.toFixed(1)} s a lesson`)
-  return student
-}
-
-const percent = (score: number) => `${Math.round(score * 100)}%`
-const mean = (scores: number[]) => scores.reduce((sum, x) => sum + x, 0) / scores.length
+const LESSONS = 10, LONG = 30, KEPT = 0.85, SEEDS = [1, 2, 3, 4, 5], NEEDED = 4
+const COAST: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
 
 function checkCoast() {
   let wins = 0, kept = 0

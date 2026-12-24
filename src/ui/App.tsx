@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import type { CarId } from '../core/cars'
 import { totalTime, type Drive } from '../core/drive'
 import type { RouteSpec } from '../core/route'
-import { bestKey, FIRST_CHOICE, type Choice } from '../game/choice'
+import { bestKey, FIRST_CHOICE, withRoute, type Choice } from '../game/choice'
 import { createCoach, type Coach } from '../game/coach'
 import { createGame, type Drivers, type Game } from '../game/game'
 import { loadReadyMade } from '../game/readyMade'
@@ -17,6 +17,7 @@ import { PauseMenu } from './PauseMenu'
 import { Practice } from './Practice'
 import { Results } from './Results'
 import { Routes } from './Routes'
+import { SensorScreen } from './SensorScreen'
 import type { Page } from './TopBar'
 
 const newSeed = () => 1000 + Math.floor(Math.random() * 9000)
@@ -54,7 +55,10 @@ export function App() {
   }, [parts])
 
   const phase = parts?.game.phase()
-  useEffect(() => { parts?.game.setVisible(page === 'garage') }, [parts, page])
+  useEffect(() => { parts?.game.setVisible(page !== 'routes') }, [parts, page])
+  useEffect(() => {
+    if (phase === 'start') parts?.game.showSensors(page === 'sensors' ? choice.sensors : null)
+  }, [parts, page, phase, choice.sensors])
 
   useEffect(() => {
     let game: Game | null = null, closed = false
@@ -128,7 +132,7 @@ export function App() {
       pick({ ...choice, car })
       game.show({ ...game.choice(), car })
     }
-    const pickRoute = (part: Partial<RouteSpec>) => pick({ ...choice, route: { ...choice.route, ...part } })
+    const pickRoute = (part: Partial<RouteSpec>) => pick(withRoute(choice, part))
     /** Building a road stops the page for a moment, so the message has to be on the screen before that. */
     const begin = (run: (c: Choice) => void, c = choice) => {
       setBuilding(true)
@@ -136,6 +140,8 @@ export function App() {
         pick(c)
         game.setDrivers(coach.drivers(c))
         run(c)
+        // Leaving the drive leads to the routes, wherever it was started.
+        if (page === 'sensors') history.replaceState(null, '', '#routes')
         location.hash = PLAY
         setBuilding(false)
       }, 50)
@@ -156,6 +162,14 @@ export function App() {
 
     switch (phase!) {
       case 'start':
+        if (page === 'sensors') {
+          return (
+            <SensorScreen
+              sensors={choice.sensors} onChange={sensors => pick({ ...choice, sensors })} problem={coach.problem()}
+              onPractise={coach.canPractise() ? practise : null}
+            />
+          )
+        }
         return page === 'garage'
           ? (
             <Garage

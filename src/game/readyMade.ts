@@ -25,9 +25,9 @@ export function shouldRelease(next: ManifestEntry, current: ManifestEntry | null
   return next.finishRate === current.finishRate && next.medianTime < current.medianTime
 }
 
-/** The driver, if it was measured with this car, kind of road and weather. */
+/** The driver, if it was measured with this car, kind of road and weather. It never met slow cars. */
 export const readyMadeFor = (r: ReadyMade | null, { car, route }: Choice): ReadyMade | null =>
-  r && route.type === r.entry.route && car === 'crossover' && route.weather === 'clear' ? r : null
+  r && route.type === r.entry.route && car === 'crossover' && route.weather === 'clear' && route.obstacles !== 'traffic' ? r : null
 
 /** Null when there is none or it cannot be read. The game works without it. */
 export async function loadReadyMade(fetcher: typeof fetch = fetch): Promise<ReadyMade | null> {

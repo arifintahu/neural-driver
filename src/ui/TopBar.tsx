@@ -1,4 +1,5 @@
-export type Page = 'garage' | 'routes'
+/** The sensors are opened from the other two, so they are not in the bar. */
+export type Page = 'garage' | 'routes' | 'sensors'
 
 const PAGES: [Page, string][] = [['garage', 'Garage'], ['routes', 'Routes']]
 

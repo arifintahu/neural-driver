@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { placeObstacles } from '../../src/core/obstacles'
-import { buildRoute, locate, pointAt, ROUTE_TYPES, type RouteSpec, type RouteType } from '../../src/core/route'
+import { buildRoute, isRouteSpec, locate, pointAt, ROUTE_TYPES, type RouteSpec, type RouteType } from '../../src/core/route'
 import coastRoads from './fixtures/coast-roads.json'
 
 const spec = (seed: number, type: RouteType = 'coast'): RouteSpec => ({ type, seed, weather: 'clear', obstacles: 'none' })
@@ -78,4 +78,8 @@ describe('locate', () => {
   it('does not jump to a far part of the road', () => {
     expect(locate(r, r.x[900], r.z[900], 100).i).toBeLessThanOrEqual(120)
   })
+})
+
+it('has no slow cars in the forest', () => {
+  expect(ROUTE_TYPES.filter(type => isRouteSpec({ ...spec(1, type), obstacles: 'traffic' }))).toEqual(['coast', 'circuit', 'snow'])
 })

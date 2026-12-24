@@ -3,8 +3,8 @@
 
 import { isRecording, type Recording } from '../core/recording'
 import { ROUTE_TYPES, type RouteType } from '../core/route'
-import { isStudent, type Student } from '../core/student'
-import { bestKey, FIRST_CHOICE, isChoice, type Choice } from './choice'
+import { readStudent, type Student } from '../core/student'
+import { bestKey, FIRST_CHOICE, readChoice, type Choice } from './choice'
 
 /** The best sections, by `bestKey`. */
 export type BestTimes = Record<string, number[]>
@@ -72,16 +72,16 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
         const students: Loaded['students'] = {}
         let damaged = false
         ROUTE_TYPES.forEach((type, i) => {
-          const student = saved[i] ?? (type === 'coast' ? old : undefined)
-          if (isStudent(student) && student.route === type) students[type] = student
-          else if (student !== undefined) damaged = true
+          const found = saved[i] ?? (type === 'coast' ? old : undefined), student = readStudent(found)
+          if (student?.route === type) students[type] = student
+          else if (found !== undefined) damaged = true
         })
         return {
           students,
           lastTrained: ROUTE_TYPES.find(type => type === lastTrained) ?? null,
           drives: ((drives ?? []) as unknown[]).filter(isRecording),
           best: bestTimes(best),
-          choice: isChoice(choice) ? choice : null,
+          choice: readChoice(choice),
           help: help !== false,
           problem: damaged ? 'damaged' : 'none'
         }

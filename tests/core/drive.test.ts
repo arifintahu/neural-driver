@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CROSSOVER } from '../../src/core/cars'
-import { createDrive, isClean, nextWarning, stepDrive, totalTime, type Drive } from '../../src/core/drive'
+import { createDrive, driveOn, isClean, nextWarning, stepDrive, totalTime, type Drive } from '../../src/core/drive'
 import { pointAt, type RouteSpec } from '../../src/core/route'
 import { driveByScript } from '../../src/core/scriptedDriver'
 import type { Input } from '../../src/core/vehicle'
@@ -163,4 +163,60 @@ it('is fast enough to train on later', () => {
   const from = performance.now()
   for (let k = 0; k < 10000; k++) stepDrive(d, driveByScript(d))
   expect(performance.now() - from).toBeLessThan(1000)
+})
+
+describe('slow cars', () => {
+  const behind = (d: Drive, gap: number, u: number, seed = 0) => {
+    const t = d.traffic[seed]
+    putAt(d, t.s - gap, t.lane, u)
+    return t
+  }
+
+  it('is a crash to drive into one at 100 km/h', () => {
+    const d = make(1, 'traffic')
+    behind(d, 12, 100 / 3.6)
+    expect(run(d, 1.5, input({ throttle: 0.5 })).map(e => e.kind)).toEqual(['crash'])
+  })
+
+  it('is no crash to touch one at nearly its own speed', () => {
+    const d = make(1, 'traffic'), t = behind(d, 5, 16)
+    let closest = Infinity
+    for (let k = 0; k < 100; k++) {
+      expect(stepDrive(d, input({ throttle: 0.3 }))).toBeNull()
+      closest = Math.min(closest, t.s - d.place.s)
+    }
+    expect(closest).toBeLessThan(4.7)
+    expect(closest).toBeGreaterThan(4)
+    // It is held up, but not stopped.
+    expect(d.car.u).toBeGreaterThan(10)
+  })
+
+  it('is a crash to turn into its side', () => {
+    const d = make(1, 'traffic'), t = d.traffic[0]
+    putAt(d, t.s, -t.lane, 14, t.lane > 0 ? -0.6 : 0.6)
+    expect(run(d, 0.6, input())[0]?.kind).toBe('crash')
+  })
+
+  it('leaves room when the car is put back', () => {
+    for (const type of ['coast', 'circuit', 'snow'] as const) {
+      for (let seed = 1; seed <= 7; seed++) {
+        const d = createDrive({ type, seed, weather: 'clear', obstacles: 'traffic' }, CROSSOVER, true)
+        const t = d.traffic.find(t => t.lane < 0)!
+        // On the circuit also right at the start line.
+        if (type === 'circuit') t.s = d.route.startS + seed
+        putAt(d, t.s - 1, t.lane, 25)
+        stepDrive(d, input())
+        expect(d.events.map(e => e.kind)).toEqual(['crash'])
+        const near = d.traffic.filter(t => t.lane < 0 && t.s > d.place.s - 5 && t.s < d.place.s + 15)
+        expect(near, `${type} ${seed}`).toEqual([])
+        expect(run(d, 5, input({ handbrake: 1 }))).toEqual([])
+      }
+    }
+  })
+
+  it('belongs to one drive', () => {
+    const a = make(1, 'traffic'), b = driveOn(a, CROSSOVER, false), from = b.traffic[0].s
+    run(a, 1, input({ throttle: 1 }))
+    expect(b.traffic[0].s).toBe(from)
+  })
 })

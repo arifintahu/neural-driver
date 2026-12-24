@@ -4,8 +4,9 @@ import { rng } from '../../src/core/math'
 import { createStudent, type Student } from '../../src/core/student'
 import type { Setup } from '../../src/core/practice'
 import { practiceModel as modelFor, setupLine, stoppedLine, type PracticeStage } from '../../src/ui/practiceModel'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
-const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
 const practiceModel = (s: Student, stage: PracticeStage) => modelFor(s, stage, setup)
 const blank: Student = { ...createStudent(rng(1), 'coast'), setup }
 const exam = (score: number, time?: number): Exam =>

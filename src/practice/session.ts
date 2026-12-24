@@ -4,8 +4,9 @@ import { DT, type Drive } from '../core/drive'
 import { rng } from '../core/math'
 import { OWN_CARS } from '../core/practice'
 import { hasTried } from '../core/student'
+import type { SlowCar } from '../core/traffic'
 import { createTraining } from '../core/training'
-import { CAR_NUMBERS, type FromWorker, type Speed, type Start } from './messages'
+import { CAR_NUMBERS, SLOW_CARS, SLOW_NUMBERS, type FromWorker, type Speed, type Start } from './messages'
 
 const PIECE = 10
 const LONGEST_COPY = 10_000
@@ -38,12 +39,16 @@ export function createSession(start: Start, post: (m: FromWorker) => void, now: 
     if (now() - carsSentAt < BETWEEN_CARS) return
     carsSentAt = now()
     const cars = new Float32Array(OWN_CARS * CAR_NUMBERS)
+    const slow = new Float32Array(OWN_CARS * SLOW_CARS * SLOW_NUMBERS).fill(NaN)
     training.cars().slice(0, OWN_CARS).forEach((d, i) => {
       if (shown[i].d !== d) shown[i] = { d, attempt: shown[i].attempt + 1 }
       const { x, y, z, h, pitch, roll, steer } = d.car
       cars.set([x, y, z, h, pitch, roll, steer, shown[i].attempt], i * CAR_NUMBERS)
+      const away = (car: SlowCar) => Math.abs(car.s - d.place.s)
+      const nearest = [...d.traffic].sort((a, b) => away(a) - away(b)).slice(0, SLOW_CARS)
+      nearest.forEach((car, k) => slow.set([car.x, car.y, car.z, car.heading], (i * SLOW_CARS + k) * SLOW_NUMBERS))
     })
-    post({ kind: 'cars', time: carsSentAt, cars })
+    post({ kind: 'cars', time: carsSentAt, cars, slow })
   }
 
   return {

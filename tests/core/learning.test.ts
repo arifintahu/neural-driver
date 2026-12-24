@@ -6,8 +6,9 @@ import type { Setup } from '../../src/core/practice'
 import type { Taught } from '../../src/core/recording'
 import { createStudent } from '../../src/core/student'
 import { createTraining, runLesson } from '../../src/core/training'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
-const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' }
+const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
 
 it('one drive teaches the AI to pass obstacles', () => {
   const { recording } = recordDrive({ type: 'coast', seed: 1010, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04)).taught as Taught

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { isClean, totalTime, type Drive } from '../../src/core/drive'
 import { driveByScript } from '../../src/core/scriptedDriver'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 import type { Input } from '../../src/core/vehicle'
 import type { Choice } from '../../src/game/choice'
 import { createMatch, type MatchOptions } from '../../src/game/match'
 
-const road: Choice = { car: 'crossover', route: { type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' } }
+const road: Choice = { car: 'crossover', route: { type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' }, sensors: DEFAULT_SENSORS }
 const none = { left: false, right: false, up: false, down: false, handbrake: false }
 const up = { ...none, up: true }
 const still = (): Input => ({ steer: 0, throttle: 0, brake: 1, handbrake: 0 })

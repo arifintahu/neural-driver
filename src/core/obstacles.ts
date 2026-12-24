@@ -4,7 +4,7 @@ import { rng } from './math'
 import { pointAt, type Route, type RouteType } from './route'
 
 export type Obstacle = {
-  kind: 'cone' | 'barrier' | 'rock' | 'log' | 'drift'
+  kind: 'cone' | 'barrier' | 'rock' | 'log' | 'drift' | 'car'
   x: number
   y: number
   z: number
@@ -90,7 +90,7 @@ const PICK: Record<RouteType, (r: () => number) => Place> = {
 export function placeObstacles(route: Route): ObstacleSet {
   const { type, seed, obstacles } = route.spec
   const items: Obstacle[] = [], groups: ObstacleGroup[] = []
-  if (obstacles === 'none') return { items, groups }
+  if (obstacles === 'none' || obstacles === 'traffic') return { items, groups }
 
   const r = rng(seed * 101 + 17), spacing = SPACING[obstacles]
   const from = route.lap ? route.startS + CLEAR_START : CLEAR_ENDS

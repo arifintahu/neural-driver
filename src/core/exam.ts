@@ -24,6 +24,8 @@ export type Exam = {
 type Driver = (d: Drive) => Input
 
 const TEST_LENGTH = 1000
+/** More than two cars can move towards each other in one step, in metres. */
+const OVERTAKEN_WITHIN = 10
 
 const roads = new Map<string, Drive>()
 /** Test roads are used after every lesson, so they are built once. */
@@ -35,18 +37,24 @@ function roadFor(spec: RouteSpec): Drive {
 }
 const startOn = (spec: RouteSpec, car: CarSpec) => driveOn(roadFor(spec), car, false)
 
-export const runExam = (w: Weights, setup: Setup): Exam => examine(createPilot(w), setup)
+export const runExam = (w: Weights, setup: Setup): Exam => examine(createPilot(w, setup.sensors), setup)
 
 export function examine(driver: Driver, { type, weather, obstacles, car: id }: Setup): Exam {
   const car = carById(id)
   let distance = 0, finished = 0, obstaclesPassed = 0
   for (const seed of TEST_SEEDS) {
     const d = startOn({ type, seed, weather, obstacles }, car), stuck = createStuckWatch()
-    const from = d.place.s
+    const from = d.place.s, gaps = new Map(d.traffic.map(t => [t, t.s - from]))
     let furthest = from
     // The first setback ends the road, and so does standing still.
     while (furthest < from + TEST_LENGTH && !stepDrive(d, driver(d)) && !stuck.step(d) && d.time < LONGEST_RUN) {
       furthest = Math.max(furthest, d.place.s)
+      for (const [t, before] of gaps) {
+        const gap = t.s - d.place.s
+        gaps.set(t, gap)
+        // On a circuit, one that is half a lap ahead suddenly counts as behind.
+        if (before > 0 && gap <= 0 && before - gap < OVERTAKEN_WITHIN) obstaclesPassed++
+      }
     }
     distance += Math.min(TEST_LENGTH, furthest - from)
     if (furthest >= from + TEST_LENGTH) finished++

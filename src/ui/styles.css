@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 label { position: relative; cursor: pointer; touch-action: manipulation; }
 
-.garage, .routes { position: fixed; inset: 0; overflow: auto; display: grid; grid-template-rows: auto 1fr; }
+.garage, .routes, .sensors { position: fixed; inset: 0; overflow: auto; display: grid; grid-template-rows: auto 1fr; }
 /* Haze behind the name, so it stays readable in front of trees and at night. */
 .garage { background: radial-gradient(56vw 300px at 14vw 130px, rgb(230 236 240 / 0.94) 45%, transparent); }
 .garage.night { background: none; }
@@ -87,7 +87,7 @@ label { position: relative; cursor: pointer; touch-action: manipulation; }
 .cars img { display: block; width: 100%; height: auto; }
 .cars span { display: block; padding: 4px 4px 0; line-height: 1.1; }
 .next { align-self: end; min-height: 72px; font-size: 24px; }
-a.button { display: grid; place-items: center; color: inherit; text-decoration: none; }
+a.button { display: grid; place-items: center; color: var(--ink); text-decoration: none; }
 label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px #fff; }
 
 .routes { background: #fff; }
@@ -103,7 +103,8 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 .on .road-card strong { font-size: 40px; }
 .road-card span span, .road-card b { display: block; margin-top: 8px; font-weight: 600; }
 .road-card b { font-weight: 800; }
-.ai-strip { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 64px; padding: 8px 40px; background: var(--ai); color: #fff; }
+.ai-strip p { flex: 1; }
+.ai-strip { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 40px; background: var(--ai); color: #fff; }
 .ai-strip :focus-visible { outline-color: #fff; box-shadow: 0 0 0 3px var(--ink); }
 .route-bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px 20px; padding: 20px 40px 24px; }
 .pick > legend, .pick > span { display: block; padding: 0; margin-bottom: 8px; font-size: 16px; font-weight: 700; line-height: 1; }
@@ -112,9 +113,33 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 .choices label:hover { background: #d6dfe5; }
 .choices label:has(:checked) { background: var(--ink); color: #fff; }
 .pick .button { min-height: 52px; font-variant-numeric: tabular-nums; }
-.go { display: flex; gap: 12px; }
+.go { margin-left: auto; display: flex; gap: 12px; }
 .go .button { display: flex; align-items: center; gap: 10px; min-height: 64px; }
 .routes .problem { margin: 0 40px 24px; background: var(--mist); }
+
+/* Sensors */
+.sensors main { display: grid; grid-template-columns: 440px 300px; justify-content: space-between; gap: 24px; padding: 32px 40px 40px; }
+.sensor-list { align-self: start; display: grid; gap: 18px; padding: 28px; }
+.sensor-list h1 { font-size: 38px; }
+.sensor-list h1:focus { outline: none; box-shadow: none; }
+.sensor-list ul { margin: 0; padding: 0; list-style: none; }
+.sensor-list li { border-top: 2px solid var(--mist); }
+.sensor-list .switch { width: 100%; padding: 12px 0; font-size: 21px; line-height: 1.2; }
+.sensor-list .switch > span:first-of-type { flex: 1; }
+.sensor-list small { margin-top: 4px; font-size: 17px; line-height: 1.35; }
+/* These switches belong to the AI. */
+.sensor-list .switch[aria-checked='true'] .switch-track { background: var(--ai); }
+.sensor-list .switch[aria-checked='true'] .switch-thumb { background: #fff; }
+.dot { flex: none; width: 22px; height: 22px; border: 3px solid var(--ink); border-radius: 50%; background: var(--ink); }
+.dot.lidar { border-color: var(--ai); background: var(--ai); }
+.dot.camera { background: #fff; }
+.dot.close { border-color: #ff8a00; background: #ff8a00; }
+.sight { align-self: end; padding: 22px 24px 14px; }
+.sight h2 { margin-bottom: 8px; font-size: 21px; }
+.sight dl div { display: grid; grid-template-columns: 1fr auto 64px; align-items: center; gap: 12px; padding: 8px 0; border-top: 2px solid var(--mist); }
+.sight dd { font-weight: 800; }
+.sight span { height: 8px; border-radius: 4px; background: #d3dce2; overflow: hidden; }
+.sight i { display: block; height: 100%; border-radius: 4px; background: var(--ink); transition: width 0.26s ease-out; }
 
 /* Results */
 .screen {
@@ -206,6 +231,14 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 .notice { top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 10px 24px 10px 16px; white-space: nowrap; }
 .notice strong { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .pause { top: 0; right: 0; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; }
+.sees { top: 0; right: 68px; width: min(716px, calc(100% - 368px)); padding: 4px; }
+.views { display: flex; gap: 4px; }
+.views button { flex: 1 1 auto; min-height: 48px; padding: 0 14px; border-radius: 8px; background: none; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.views button:hover { background: var(--mist); }
+.views button[aria-pressed='true'] { background: var(--ai); color: #fff; }
+.sees select { display: none; width: 100%; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; color: inherit; font: inherit; pointer-events: auto; }
+.sees p { padding: 10px 14px 8px; font-size: 17px; line-height: 1.35; }
+.watching .notice { top: 124px; }
 .hud-bottom { left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 12px; }
 .lap-map { display: grid; justify-items: start; gap: 12px; }
 .lap { padding: 10px 20px; font-size: 22px; font-weight: 800; }
@@ -222,6 +255,7 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 @media (max-width: 1100px) {
   .top-bar { padding: 0 24px; }
   .garage main { padding: 24px; }
+  .sensors main { grid-template-columns: 400px 260px; padding: 24px; }
   .car-title h1 { font-size: 64px; }
   .cars { gap: 8px; }
   .cars label { font-size: 16px; }
@@ -229,6 +263,8 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .ai-strip, .route-bar { padding-inline: 24px; }
   .route-bar { gap: 12px; }
   .hud { inset: 20px; }
+  .views button { padding: 0 6px; }
+  .watching .notice { top: 152px; }
   .map { width: 210px; height: 116px; }
   .clean { width: 230px; padding: 14px; }
   .speed { width: 148px; height: 148px; border-width: 13px; }
@@ -242,6 +278,10 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 }
 
 @media (max-width: 1000px) {
+  .views { display: none; }
+  .sees { width: min(340px, calc(100% - 230px)); }
+  .sees select { display: block; }
+  .watching .notice { top: 132px; left: auto; right: 0; transform: none; }
   .routes main { grid-template-rows: auto; align-content: start; }
   .roads { display: grid; grid-template-columns: 1fr 1fr; }
   .roads label { min-height: 260px; }
@@ -257,6 +297,9 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .on .road-card strong, .road-card strong { font-size: 20px; }
   .road-card { left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 10px 12px; font-size: 16px; }
   .choices { flex-wrap: wrap; }
+  .sensors main { grid-template-columns: 1fr; padding: 16px; }
+  .ai-strip { flex-wrap: wrap; }
+  .ai-strip p { flex-basis: 100%; }
   .actions.wide { grid-template-columns: 1fr; }
   .screen { grid-template: auto auto 1fr auto / 1fr; }
   .screen > section { grid-area: 4 / 1; flex-direction: column; align-items: stretch; gap: 24px; }
@@ -275,6 +318,10 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .car-details, .car-details .panel, .stats { gap: 10px; }
   .car-details .panel { padding: 18px 20px; }
   .routes main { grid-template-rows: minmax(320px, 1fr) auto auto; }
+  .sensors main { padding-block: 12px; }
+  .sensor-list { gap: 10px; padding: 18px 24px; }
+  .sensor-list h1 { font-size: 32px; }
+  .sensor-list .switch { padding: 7px 0; }
   .practice .how { display: none; }
   .practice .map { grid-area: 1 / 1 / span 2 / auto; place-self: end start; }
   .bars { height: 80px; }

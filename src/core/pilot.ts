@@ -4,7 +4,7 @@ import type { Drive } from './drive'
 import { clamp } from './math'
 import { Net, type LayerSpec } from './net'
 import { ACT_DIM, policyMean } from './ppo'
-import { INPUTS, readInputs } from './sensors'
+import { INPUTS, maskInputs, readInputs, type Sensors } from './sensors'
 import type { Input } from './vehicle'
 
 /** Copies of `Net.paramList()`, so they can be saved and sent to a worker. */
@@ -58,11 +58,11 @@ export function toInput(steer: number, pedal: number, u: number): Input {
 export const toAction = (i: Input): [steer: number, pedal: number] =>
   [i.steer, i.brake > 0.02 ? -i.brake : i.throttle]
 
-export function createPilot(w: Weights): (d: Drive) => Input {
+export function createPilot(w: Weights, sensors: Sensors): (d: Drive) => Input {
   const nets = createNets(() => 0.5), mean = new Float32Array(ACT_DIM)
   loadWeights(nets, w)
   return d => {
-    policyMean(nets.policy, readInputs(d), mean)
+    policyMean(nets.policy, maskInputs(readInputs(d), sensors), mean)
     return toInput(mean[0], mean[1], d.car.u)
   }
 }

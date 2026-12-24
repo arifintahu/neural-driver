@@ -3,11 +3,12 @@ import { CARS, type CarId } from '../../src/core/cars'
 import { rng } from '../../src/core/math'
 import { createStudent, type Student } from '../../src/core/student'
 import { garageModel, topSpeed } from '../../src/ui/garageModel'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const blank = createStudent(rng(1), 'coast')
 const practisedWith = (car: CarId): Student => ({
   ...blank, bestExam: { score: 0.5, finished: 0, obstaclesPassed: 0, full: null },
-  setup: { type: 'coast', weather: 'clear', obstacles: 'some', car, sensors: 'all' }
+  setup: { type: 'coast', weather: 'clear', obstacles: 'some', car, sensors: DEFAULT_SENSORS }
 })
 const bars = (car: CarId) => Object.fromEntries(garageModel(car, null).bars.map(b => [b.name, b]))
 

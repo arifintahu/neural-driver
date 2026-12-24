@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { CROSSOVER } from '../../src/core/cars'
 import { runFull } from '../../src/core/exam'
 import { createPilot } from '../../src/core/pilot'
-import { isStudent } from '../../src/core/student'
+import { readStudent } from '../../src/core/student'
 import { loadReadyMade, RELEASE_SEEDS, shouldRelease, type ManifestEntry } from '../../src/game/readyMade'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const entry = (finishRate: number, medianTime: number): ManifestEntry =>
   ({ route: 'coast', version: 1, date: '2026-12-23', file: 'coast.json', finishRate, noCrashRate: 0.5, medianTime })
@@ -31,7 +32,7 @@ describe('release rule', () => {
 describe('loading', () => {
   it('brings the shipped driver and its entry', async () => {
     const loaded = await loadReadyMade(serve())
-    expect(isStudent(loaded!.student)).toBe(true)
+    expect(readStudent(loaded!.student)).toEqual(loaded!.student)
     expect(loaded!.student.copiedFrom).toBe(loaded!.entry.version)
     expect(loaded!.student.bestExam!.full!.finished).toBe(true)
   })
@@ -50,7 +51,7 @@ it('the shipped driver is as good as its manifest says', async () => {
   const { student, entry } = (await loadReadyMade(serve()))!
   expect(entry.finishRate).toBe(1)
   for (const seed of RELEASE_SEEDS.slice(0, 4)) {
-    const run = runFull(createPilot(student.best), { type: 'coast', seed, weather: 'clear', obstacles: 'some' }, CROSSOVER)
+    const run = runFull(createPilot(student.best, DEFAULT_SENSORS), { type: 'coast', seed, weather: 'clear', obstacles: 'some' }, CROSSOVER)
     expect(run.finished, `road ${seed}`).toBe(true)
   }
 }, 30000)

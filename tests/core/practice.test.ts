@@ -7,6 +7,7 @@ import { createNets, isUsable, weightsOf } from '../../src/core/pilot'
 import { createPractice, HOLD, progressReward, pullAfter, startSomewhere } from '../../src/core/practice'
 import type { Taught } from '../../src/core/recording'
 import type { RouteSpec } from '../../src/core/route'
+import { DEFAULT_SENSORS, INPUTS, SENSOR_IDS, type Sensors } from '../../src/core/sensors'
 
 const road = (seed: number, obstacles: RouteSpec['obstacles'] = 'some'): RouteSpec =>
   ({ type: 'coast', seed, weather: 'clear', obstacles })
@@ -40,13 +41,13 @@ it('every attempt starts with a clear road ahead', () => {
 })
 
 it('half the cars are on the player\'s road', () => {
-  const seeds = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false).cars().map(d => d.route.spec.seed)
+  const seeds = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false, DEFAULT_SENSORS).cars().map(d => d.route.spec.seed)
   expect(seeds.slice(0, 4)).toEqual([77, 77, 77, 77])
   expect(new Set(seeds).size).toBe(5)
 })
 
 it('an update needs 256 decisions, 1280 steps', () => {
-  const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
+  const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false, DEFAULT_SENSORS)
   const calls = () => { let n = 1; while (!practice.step()) n++; return n }
   expect(calls()).toBe(1280)
   let batches = 1
@@ -56,7 +57,7 @@ it('an update needs 256 decisions, 1280 steps', () => {
 })
 
 describe('held actions', () => {
-  const practice = () => createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
+  const practice = () => createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false, DEFAULT_SENSORS)
 
   it('an action is held for 5 steps, and one step moves a car by one DT', () => {
     const p = practice(), d = p.cars()[0], steers: number[] = []
@@ -89,7 +90,7 @@ describe('held actions', () => {
 })
 
 it('a car that makes no progress ends its attempt after 5 seconds', () => {
-  const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false)
+  const practice = createPractice(createNets(rng(1)), road(77), CROSSOVER, [], rng(2), false, DEFAULT_SENSORS)
   const held = practice.cars()[0], { x, z } = held.car
   let steps = 0
   while (practice.cars()[0] === held && steps < 300) {
@@ -111,7 +112,7 @@ describe('learning', () => {
 
   it('only the value network changes in the first two updates after copying', () => {
     const nets = createNets(rng(1)), before = weightsOf(nets)
-    const practice = createPractice(nets, road(1010), CROSSOVER, [drive], rng(2), true)
+    const practice = createPractice(nets, road(1010), CROSSOVER, [drive], rng(2), true, DEFAULT_SENSORS)
     update(practice, 1)
     update(practice, 1)
     const after = weightsOf(nets)
@@ -124,7 +125,7 @@ describe('learning', () => {
 
   it('same seed gives the same weights', () => {
     const run = () => {
-      const nets = createNets(rng(1)), practice = createPractice(nets, road(1010), CROSSOVER, [drive], rng(2), false)
+      const nets = createNets(rng(1)), practice = createPractice(nets, road(1010), CROSSOVER, [drive], rng(2), false, DEFAULT_SENSORS)
       update(practice, 1)
       update(practice, 1)
       return weightsOf(nets)
@@ -137,11 +138,41 @@ describe('learning', () => {
 
 it('uses the chosen car on the chosen kind of road, away from its end', () => {
   const own: RouteSpec = { type: 'forest', seed: 5, weather: 'rain', obstacles: 'lots' }
-  const p = createPractice(createNets(rng(1)), own, carById('jeep'), [], rng(2), false)
+  const p = createPractice(createNets(rng(1)), own, carById('jeep'), [], rng(2), false, DEFAULT_SENSORS)
   for (const d of p.cars()) {
     expect(d.spec.id).toBe('jeep')
     expect(d.route.spec).toMatchObject({ type: 'forest', weather: 'rain', obstacles: 'lots' })
   }
   const template = p.cars()[0], r = rng(3)
   for (let k = 0; k < 300; k++) expect(startSomewhere(template, r).place.s).toBeLessThan(3001)
+})
+
+describe('sensors and slow cars', () => {
+  const none = Object.fromEntries(SENSOR_IDS.map(id => [id, false])) as Sensors
+
+  it('learns with every sensor off', () => {
+    const nets = createNets(rng(1)), before = weightsOf(nets)
+    const practice = createPractice(nets, road(77), CROSSOVER, [], rng(2), false, none)
+    while (!practice.step());
+    while (!practice.learn(0));
+    expect(isUsable(weightsOf(nets))).toBe(true)
+    // Only a weight behind a number that is not zero can change: nothing seen by the camera and the radar's side.
+    const [was, now] = [before, weightsOf(nets)].map(w => w.policy[0])
+    const changed = (i: number) => Array.from({ length: 24 }, (_, u) => u * INPUTS + i).some(k => was[k] !== now[k])
+    expect([16, 17, 19].map(changed)).toEqual([false, false, false])
+    expect(changed(30)).toBe(true)
+  })
+
+  it('attempts meet slow cars at different places, and never right at the start', () => {
+    for (const type of ['coast', 'circuit'] as const) {
+      const template = createDrive({ ...road(3, 'traffic'), type }, CROSSOVER, false), r = rng(1)
+      const first = new Set<number>()
+      for (let k = 0; k < 100; k++) {
+        const d = startSomewhere(template, r)
+        first.add(Math.round(d.traffic[0].s))
+        expect(d.traffic.some(t => t.s > d.place.s - 24 && t.s < d.place.s + 44)).toBe(false)
+      }
+      expect(first.size).toBeGreaterThan(50)
+    }
+  })
 })

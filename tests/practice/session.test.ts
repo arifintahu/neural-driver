@@ -6,6 +6,7 @@ import type { Taught } from '../../src/core/recording'
 import { createStudent } from '../../src/core/student'
 import type { FromWorker, Speed, Start } from '../../src/practice/messages'
 import { createSession } from '../../src/practice/session'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const { recording } = recordDrive({ type: 'coast', seed: 1010, weather: 'clear', obstacles: 'some' }, CROSSOVER, createKeyboardPlayer(5, 0.04)).taught as Taught
 let clock = 0, sent: FromWorker[] = []
@@ -13,7 +14,7 @@ beforeEach(() => { clock = 0; sent = [] })
 
 const start = (over: Partial<Start> = {}): Start => ({
   kind: 'start', student: createStudent(rng(1), 'coast'), drives: [recording], own: recording.route,
-  setup: { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: 'all' },
+  setup: { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS },
   teach: false, speed: 16, seed: 1, ...over
 })
 const session = (s: Start, now = () => clock) => createSession(s, m => sent.push(m), now)
@@ -122,3 +123,21 @@ it('sends the four cars on the player\'s road at most 30 times a second', () => 
   expect(cars()[0].cars).toHaveLength(32)
   expect(cars()[0].cars.every(Number.isFinite)).toBe(true)
 })
+
+it("sends the slow cars around each of the player's cars", () => {
+  const route = { ...recording.route, obstacles: 'traffic' as const }, slowAt = (over: Partial<Start>) => {
+    sent = []
+    workUntil(session(start(over)), () => sent.some(m => m.kind === 'cars'), 5)
+    const { cars, slow } = sent.find(m => m.kind === 'cars')!
+    expect(slow).toHaveLength(4 * 3 * 4)
+    return Array.from({ length: 4 }, (_, i) => Array.from({ length: 3 }, (_, k) => {
+      const [x, , z] = slow.subarray((i * 3 + k) * 4)
+      return Math.hypot(x - cars[i * 8], z - cars[i * 8 + 2])
+    }))
+  }
+  expect(slowAt({}).flat().every(Number.isNaN)).toBe(true)
+  for (const distances of slowAt({ own: route, setup: { ...start().setup, obstacles: 'traffic' } })) {
+    expect(distances[0]).toBeLessThan(400)
+    expect(distances.filter(Number.isFinite).length).toBeGreaterThan(1)
+  }
+}, 60000)

@@ -49,23 +49,43 @@ switch it off under "How to drive" in the garage or in the pause menu.
 
 Every route is generated from its layout number, so the same number always gives the same road.
 You can drive in clear weather, rain (snowfall on the snow pass), fog or at night, with no, some
-or lots of obstacles. Rain makes the road slippery, but snowfall does not change the grip on snow.
+or lots of obstacles, or with slow cars. Rain makes the road slippery, but snowfall does not change the grip on snow.
 
 There are five cars: SUV, MPV, jeep, crossover and track car. They differ in grip on tarmac and
 on loose ground, power, weight, and how easily they fall over. For example, the track car is the
 fastest on the circuit and the slowest on snow.
 
-Other traffic is not in the game yet. It comes together with more sensors, because the AI
-cannot see how fast something moves.
+Slow cars drive in both lanes in your direction, and you overtake them. They brake for a car that
+stands in their way. A road has either slow cars or obstacles that stand still, never both: a cone
+in one lane and a slow car in the other would close the road.
+
+## Sensors
+
+You choose what your AI can see under "Change its sensors" in the garage or "Sensors" on the routes
+screen. While it drives, you can show what each sensor sees on the road.
+
+| Sensor | Reach | Rain | Fog | Gives the AI | Does not give |
+|---|---|---|---|---|---|
+| Lidar | 35 m | 25 m | 10 m | 16 distances to edges, obstacles and cars | What it is that is near |
+| Camera | 50 m | 50 m | 25 m | How the road turns | Obstacles and cars |
+| Radar | 70 m | 70 m | 70 m | Distance and side of the next slow car | Cones, rocks, logs |
+| Close range | 5 m | 5 m | 5 m | 10 distances around the car | Anything further away |
+
+In rain, lidar and camera are also less exact. At night only the camera is.
+
+Close range is off at the start. A sensor that is off gives the values for "nothing seen", so the AI
+always has 35 numbers and needs practice after a change. Your drives are recorded with all sensors
+on, and what the AI does not have is hidden when it learns from them. So you can change the sensors
+without driving again.
 
 ## How the AI learns
 
-The AI sees 35 numbers: distances from a laser scanner, the road ahead, and its own movement.
+The AI sees up to 35 numbers: what its sensors measure, its own movement, and what its car can do.
 It gives back steering and pedals. It never sees the picture on the screen.
 
 **There is one AI for each kind of road**, so learning the snow pass does not spoil the coast road.
 A new one starts from what your AI learned last on another road. The game tells you when an AI has
-not tried your car or weather yet.
+not tried your car, weather, obstacles or sensors yet.
 
 1. **Copying.** The AI learns to do what you did in each moment of your drive. The moments
    before you were put back on the road, driving backwards and the handbrake are left out.
@@ -101,6 +121,18 @@ Within 30 lessons, every taught AI reached 100%.
 The percentages are how much of the test roads the AI drives. The drives come from a simulated
 player who presses the same keys as you. Real players drive differently.
 
+### Does radar help?
+
+`npm run check:sensors` trains two AIs with each of five random seeds on the coast road in fog with
+slow cars: one with radar and one without. Both learn from the same drive for 20 lessons.
+
+| | Slow cars hit | Better in |
+|---|---|---|
+| With radar | 16% | 5 of 5 seeds |
+| Without radar | 65% | none |
+
+The hit rate is the share of the slow cars it reached that it drove into, on roads it had not seen.
+
 ### How long does it take?
 
 Measured on a desktop with a Ryzen 5 5600G and an RTX 3050, with one taught drive: the first
@@ -127,6 +159,7 @@ npm run test:fast        # without the slow test
 npm run check:world      # drives 20 roads of each kind with each car, and checks the gaps on 200
 npm run check:learning   # the table above, about 7 minutes
 npm run check:learning -- --type snow   # the same idea for circuit, forest or snow
+npm run check:sensors    # shows that radar helps in fog and that slow cars can be learned, about 40 minutes
 npm run build
 ```
 
