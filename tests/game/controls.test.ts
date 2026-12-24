@@ -18,6 +18,14 @@ it('puts keys, touch and gamepad together', () => {
   })
 })
 
+it('every touch button reaches the car', () => {
+  for (const button of ['left', 'right', 'up', 'down', 'handbrake'] as const) {
+    const controls = createControls(new EventTarget(), () => [], true)
+    controls.touch.press(1, button)
+    expect(controls.raw()[button], button).toBe(true)
+  }
+})
+
 it('has no stick when nothing is moved', () => {
   const controls = createControls(new EventTarget(), () => [pad(0)], false)
   controls.poll()

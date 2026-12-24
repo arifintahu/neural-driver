@@ -1,6 +1,7 @@
-// The fastest drive on each road, with each car.
+// The fastest drive and the best drift score on each road, with each car.
 
-import type { BestTimes } from '../game/storage'
+import type { BestDrifts, BestTimes } from '../game/storage'
+import { formatPoints } from './format'
 
 const NAMES = ['First quarter', 'Second quarter', 'Third quarter', 'Last quarter']
 
@@ -20,6 +21,30 @@ export function createBestDrives(initial: BestTimes = {}, onChange: (best: BestT
       return before
     }
   }
+}
+
+/** `onChange` gets all best scores after each new one, for saving. */
+export function createBestDrifts(initial: BestDrifts = {}, onChange: (best: BestDrifts) => void = () => {}) {
+  const best = { ...initial }
+  return {
+    /** Remembers a score and returns the best one before it. */
+    add(key: string, score: number): number | null {
+      const before = best[key] ?? null
+      if (score > (before ?? 0)) {
+        best[key] = score
+        onChange({ ...best })
+      }
+      return before
+    }
+  }
+}
+
+/** For the results. Null after a drive without a drift. */
+export function driftLine(score: number, best: number | null): string | null {
+  if (score === 0) return null
+  if (best === null) return `Drift score ${formatPoints(score)}.`
+  if (score > best) return `New best drift score, ${formatPoints(score)}. Before it was ${formatPoints(best)}.`
+  return `Drift score ${formatPoints(score)}. Your best is ${formatPoints(best)}.`
 }
 
 export function compareSections(sections: number[], best: number[] | null): SectionRow[] {

@@ -19,10 +19,15 @@ write down names.
 
 > Find out what your AI is thinking.
 
+> Slide through a bend and get a drift score.
+
 ## Watch for
 
 - Phone: does the tester turn it sideways without help? Do the thumbs hit the right buttons without
   looking? Do Pause and "Let AI drive" react while the other thumb still holds a pedal? Does a finger that slides off a button surprise them? Is anything under the notch?
+- Drifting: does the tester find the handbrake, and hold a slide for a second? Does the score feel fair, and does the
+  smoke hide the road?
+- Views: does the tester find the camera button or C? Which view do they keep, and can they see enough of the road from the seat?
 - Laptop: does the tester find T, R and M?
 - Does the tester find "AI drivers" and the brain screen without help?
 

@@ -34,20 +34,22 @@ async function write(store: string, value: unknown, key?: string) {
 }
 
 it('has nothing to load the first time', async () => {
-  expect(await (await openStorage(factory)).load()).toEqual({ students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, sound: true, problem: 'none' })
+  expect(await (await openStorage(factory)).load()).toEqual({ students: {}, lastTrained: null, drives: [], best: {}, drift: {}, choice: null, help: true, sound: true, cockpit: false, problem: 'none' })
 })
 
-it('a reload keeps the AI, drives, best times, help and sound', async () => {
+it('a reload keeps the AI, drives, best times, help, sound and view', async () => {
   const before = await openStorage(factory)
   expect(await before.saveStudent(student)).toBe('saved')
   expect(await before.addDrive(drive(1))).toBe(true)
   expect(await before.saveBest({ [on(3)]: [10, 20, 30, 40] })).toBe(true)
+  expect(await before.saveDrift({ [on(3)]: 900 })).toBe(true)
   expect(await before.saveHelp(false)).toBe(true)
   expect(await before.saveSound(false)).toBe(true)
+  expect(await before.saveCockpit(true)).toBe(true)
   expect(await before.saveChoice(choice)).toBe(true)
   expect(await (await openStorage(factory)).load())
     .toEqual({
-      students: { coast: student }, lastTrained: null, drives: [drive(1)], best: { [on(3)]: [10, 20, 30, 40] }, choice, help: false, sound: false, problem: 'none'
+      students: { coast: student }, lastTrained: null, drives: [drive(1)], best: { [on(3)]: [10, 20, 30, 40] }, drift: { [on(3)]: 900 }, choice, help: false, sound: false, cockpit: true, problem: 'none'
     })
 })
 
@@ -174,6 +176,14 @@ it('two tabs keep the faster time on each road', async () => {
   await a.saveBest({ [on(1)]: [1, 2, 3, 40], [on(2)]: [1, 2, 3, 40] })
   await b.saveBest({ [on(1)]: [1, 2, 3, 50], [on(2)]: [1, 2, 3, 30], [on(3)]: [1, 2, 3, 60] })
   expect((await a.load()).best).toEqual({ [on(1)]: [1, 2, 3, 40], [on(2)]: [1, 2, 3, 30], [on(3)]: [1, 2, 3, 60] })
+})
+
+it('two tabs keep the higher drift score, and damaged ones are left out', async () => {
+  const storage = await openStorage(factory)
+  await write('values', { [on(1)]: 500, [on(2)]: 'x', [on(3)]: NaN, [on(4)]: 200 }, 'drift')
+  expect((await storage.load()).drift).toEqual({ [on(1)]: 500, [on(4)]: 200 })
+  await storage.saveDrift({ [on(1)]: 400, [on(4)]: 300 })
+  expect((await storage.load()).drift).toEqual({ [on(1)]: 500, [on(4)]: 300 })
 })
 
 describe('when reading fails', () => {

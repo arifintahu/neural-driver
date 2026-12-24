@@ -5,17 +5,20 @@ import { carById } from '../core/cars'
 import type { Drive } from '../core/drive'
 import { createPilot, type Weights } from '../core/pilot'
 import { OWN_CARS } from '../core/practice'
+import type { DriftScore } from '../core/drift'
 import type { Refusal, Taught } from '../core/recording'
 import { locate, type RouteSpec } from '../core/route'
 import { DEFAULT_SENSORS, type Sensors } from '../core/sensors'
 import type { Student } from '../core/student'
+import { surfaceAt } from '../core/surface'
 import type { CarState } from '../core/vehicle'
 import type { FromWorker } from '../practice/messages'
 import { createCarModel, interpolateCar, type CarModel } from '../view/carModel'
-import { createChase, garageView, sensorsView } from '../view/chaseCamera'
+import { cockpitView, createChase, garageView, sensorsView } from '../view/chaseCamera'
 import { createQualityPicker, type Quality } from '../view/quality'
 import { createSensorView, type RoadView, type SensorView } from '../view/sensorView'
 import { createSlowCars, slowSpots, type SlowCars } from '../view/slowCars'
+import { createSmoke, smokeAmount, type Smoke } from '../view/smoke'
 import { createStage, type Stage } from '../view/stage'
 import { buildWorld, type World } from '../view/world'
 import type { Choice } from './choice'
@@ -58,6 +61,8 @@ export type Game = {
   ghost(): Drive | null
   /** Seconds, positive when the ghost is ahead. */
   gap(): number | null
+  /** What the player has scored by sliding in this drive. */
+  drift(): DriftScore
   aiStuck(): boolean
   /** What is drawn on the road while the AI drives. */
   sensorView(): RoadView
@@ -81,6 +86,9 @@ export type Game = {
   setHelp(on: boolean): void
   sound(): boolean
   setSound(on: boolean): void
+  /** Whether the player drives from the driver's seat instead of behind the car. */
+  cockpit(): boolean
+  setCockpit(on: boolean): void
   /** How fast the picture is drawn, and its quality and size in pixels. */
   speed(): { fps: number; slowest: number; quality: Quality; width: number; height: number }
   /** Called on every change of phase or road, and 10 times a second while driving or practising. */
@@ -108,11 +116,11 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   let watching = false, rival: Rival = null, asked: 'readyMade' | undefined
   let choice = first, match: Match = createMatch(first, { help, mine, rival: null, watch: false }), drive = match.drive
   let practice: PracticeMotion | null = null, practiceNow: ReturnType<PracticeMotion['at']> = null
-  let stage: Stage, world: World, slowCars: SlowCars | null = null, sensorView: SensorView, model: CarModel, ghostModel: CarModel
+  let stage: Stage, world: World, slowCars: SlowCars | null = null, sensorView: SensorView, smoke: Smoke, model: CarModel, ghostModel: CarModel
   /** Built when practice is first shown. */
   let practiceModels: CarModel[] = []
   let frameId = 0, lastFrame = 0, sinceNotify = 0
-  let visible = true, turning = 0, soundOn = true
+  let visible = true, turning = 0, soundOn = true, cockpit = false
   let viewId: RoadView = 'road', fromAbove: Sensors | null = null
   /** The picture is out of date, although no time is passing. */
   let stale = true
@@ -142,10 +150,12 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     const { route, ground } = drive
     world = buildWorld(stage, route, ground, drive.obstacles, quality, reducedMotion.matches)
     slowCars = route.spec.obstacles === 'traffic' ? createSlowCars(stage.scene, route.spec.weather, (x, z) => ground.height(x, z)) : null
+    smoke = createSmoke(stage.scene, route.spec.weather, reducedMotion.matches)
   }
   const disposeRoad = () => {
     world.dispose()
     slowCars?.dispose()
+    smoke.dispose()
   }
   const newModel = (colour: string, ghost = false) => {
     const m = createCarModel(carById(choice.car), colour, ghost)
@@ -200,6 +210,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       disposeRoad()
       drawRoad()
     }
+    smoke.clear()
     chase.snap()
   }
 
@@ -216,7 +227,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   }
 
   function draw(alpha: number, dt: number) {
-    const car = interpolateCar(drive.prev, drive.car, alpha)
+    const car = interpolateCar(drive.prev, drive.car, alpha), inside = cockpit && (phase === 'driving' || phase === 'paused')
+    model.setInside(inside)
     model.update(car, car.u, dt)
     model.object.visible = phase !== 'practice'
     practiceModels.forEach(m => { m.object.visible = false })
@@ -225,13 +237,14 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     if (ghost && phase !== 'finished' && phase !== 'start') {
       const at = interpolateCar(ghost.prev, ghost.car, alpha)
       ghostModel.update(at, at.u, dt)
-      // Two cars in the same place flicker.
-      ghostModel.object.visible = Math.hypot(at.x - car.x, at.z - car.z) > 1.5
+      // Two cars in the same place flicker, and from the seat the other one would be all around the player.
+      ghostModel.object.visible = Math.hypot(at.x - car.x, at.z - car.z) > (inside ? 4.5 : 1.5)
     }
     slowCars?.show(phase === 'start' || phase === 'practice' ? [] : slowSpots(drive, alpha), car, dt)
+    smoke.update(car, drive.spec, smokeAmount(car, drive.spec, drive.applied.handbrake), surfaceAt(drive.route, drive.place.s, drive.place.offset), dt)
     const watched = match.pilot() === 'ai' && (phase === 'driving' || phase === 'paused')
     sensorView.show(fromAbove ? 'reach' : watched ? viewId : 'road', { ...drive, car }, fromAbove ?? choice.sensors)
-    show(car, model.object, dt)
+    show(car, model.object, dt, inside)
   }
 
   function drawPractice(now: number, dt: number) {
@@ -252,20 +265,23 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   }
 
   /** Points the camera at a car and draws the picture. */
-  function show(car: CarState, object: THREE.Object3D, dt: number) {
+  function show(car: CarState, object: THREE.Object3D, dt: number, inside = false) {
     carAt.set(car.x, car.y, car.z)
     if (phase === 'start') turning += reducedMotion.matches ? 0 : dt
-    const above = fromAbove && sensorsView(car, stage.camera.aspect)
-    const view = above ? above : phase === 'start'
+    const fixed = inside ? cockpitView(car, model.eye) : fromAbove && sensorsView(car, stage.camera.aspect)
+    const view = fixed ? fixed : phase === 'start'
       ? garageView(car, drive.ground.height, turning, stage.camera.aspect)
       : chase.update(car, drive.ground.height, dt, reducedMotion.matches)
-    stage.camera.up.copy(above ? above.up : UP)
+    stage.camera.up.copy(fixed ? fixed.up : UP)
     stage.camera.position.copy(view.position)
     // Outside of driving, a panel covers the bottom of the picture, so look lower to lift the car above it.
     if (phase === 'finished' || phase === 'practice') view.target.y -= 1.8
     stage.camera.lookAt(view.target)
-    if (stage.camera.fov !== view.fov) {
+    // The dashboard is close to the eyes. Behind the car, distant things flicker less without that.
+    const near = inside ? 0.08 : 0.2
+    if (stage.camera.fov !== view.fov || stage.camera.near !== near) {
       stage.camera.fov = view.fov
+      stage.camera.near = near
       stage.camera.updateProjectionMatrix()
     }
     world.update(object, dt)
@@ -365,6 +381,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     rival: () => rival,
     ghost: () => match.ghost(),
     gap: () => match.gap(),
+    drift: () => match.drift(),
     aiStuck: () => match.aiStuck(),
     sensorView: () => viewId,
     setSensorView(id) {
@@ -405,6 +422,14 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     setSound(on) {
       soundOn = on
       sound.setMuted(!on)
+      notify()
+    },
+    cockpit: () => cockpit,
+    setCockpit(on) {
+      cockpit = on
+      // Behind the car again without a swing.
+      chase.snap()
+      stale = true
       notify()
     },
     speed: () => ({ ...meter.read(), quality, width: canvas.width, height: canvas.height }),
@@ -456,6 +481,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     if (key === 'pause') phase === 'driving' ? game.pause() : game.resume()
     else if (key === 'swap') game.swap()
     else if (key === 'mute') { if (phase === 'driving') game.setSound(!soundOn) }
+    else if (key === 'view') { if (phase === 'driving') game.setCockpit(!cockpit) }
     else if (phase === 'driving') putBack()
   })
   frameId = requestAnimationFrame(now => {

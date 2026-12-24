@@ -13,3 +13,6 @@ export function formatMinutes(seconds: number): string {
 
 /** Only a finished full-length road counts as 100%. */
 export const percent = (score: number) => `${Math.min(99, Math.round(score * 100))}%`
+
+/** 1240 becomes "1,240". */
+export const formatPoints = (points: number) => points.toLocaleString('en-US')

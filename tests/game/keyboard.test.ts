@@ -27,7 +27,7 @@ it('releases every key when the window loses focus', () => {
   expect(kb.raw()).toEqual({ left: false, right: false, up: false, down: false, handbrake: false })
 })
 
-it('reports reset, pause and swap once per press', () => {
+it('reports reset, pause, swap and view once per press', () => {
   const t = new EventTarget(), kb = createKeyboard(t), fn = vi.fn()
   kb.onPress(fn)
   t.dispatchEvent(key('keydown', 'KeyR'))
@@ -35,7 +35,8 @@ it('reports reset, pause and swap once per press', () => {
   t.dispatchEvent(key('keydown', 'Escape'))
   t.dispatchEvent(key('keydown', 'KeyT'))
   t.dispatchEvent(key('keydown', 'KeyT', { repeat: true }))
-  expect(fn.mock.calls).toEqual([['reset'], ['pause'], ['swap']])
+  t.dispatchEvent(key('keydown', 'KeyC'))
+  expect(fn.mock.calls).toEqual([['reset'], ['pause'], ['swap'], ['view']])
 })
 
 it('leaves browser shortcuts and typing alone', () => {
