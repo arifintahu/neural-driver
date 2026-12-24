@@ -8,7 +8,7 @@ export type Keyboard = {
   dispose(): void
 }
 
-const HELD: Record<string, keyof RawInput> = {
+const HELD: Record<string, Exclude<keyof RawInput, 'stick'>> = {
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'up', KeyW: 'up',

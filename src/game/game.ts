@@ -1,4 +1,4 @@
-// Connects the drive, the keyboard and the drawing. The screens only talk to this.
+// Connects the drive, the controls and the drawing. The screens only talk to this.
 
 import * as THREE from 'three'
 import { carById } from '../core/cars'
@@ -19,10 +19,11 @@ import { createSlowCars, slowSpots, type SlowCars } from '../view/slowCars'
 import { createStage, type Stage } from '../view/stage'
 import { buildWorld, type World } from '../view/world'
 import type { Choice } from './choice'
-import { createKeyboard } from './keyboard'
+import { createControls, type Used } from './controls'
 import { createClock } from './loop'
 import { createMatch, type Driver, type Match } from './match'
 import { createPracticeMotion, type PracticeMotion } from './practiceMotion'
+import type { Touch } from './touch'
 
 export type GamePhase = 'start' | 'driving' | 'paused' | 'finished' | 'practice' | 'graphicsLost'
 export type Rival = 'mine' | 'readyMade' | null
@@ -64,8 +65,14 @@ export type Game = {
   practise(c: Choice): void
   showPractice(m: Extract<FromWorker, { kind: 'cars' }>): void
   practiceCars(): CarState[]
+  /** The buttons on a phone. */
+  touch: Touch
+  /** What the player used last to drive or to tap. */
+  lastUsed(): Used
   pause(): void
   resume(): void
+  /** From the pause menu: puts the car back on the road and drives on. */
+  putBack(): void
   restart(): void
   leave(): void
   setHelp(on: boolean): void
@@ -101,7 +108,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   /** The picture is out of date, although no time is passing. */
   let stale = true
 
-  const keyboard = createKeyboard(window), clock = createClock(), chase = createChase()
+  const phone = window.matchMedia('(pointer: coarse)').matches
+  const controls = createControls(window, () => navigator.getGamepads?.() ?? [], phone), clock = createClock(), chase = createChase()
   const picker = createQualityPicker(quality), listeners = new Set<() => void>()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const carAt = new THREE.Vector3()
@@ -114,7 +122,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     phase = next
     stale = true
     clock.reset()
-    keyboard.releaseAll()
+    controls.releaseAll()
     notify()
   }
 
@@ -257,6 +265,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     frameId = requestAnimationFrame(frame)
     const elapsed = (now - lastFrame) / 1000
     lastFrame = now
+    controls.poll()
     if (phase === 'graphicsLost') return
     if (phase === 'practice') {
       drawPractice(now, Math.min(elapsed, 0.1))
@@ -277,7 +286,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
 
     const { steps, alpha } = clock.advance(elapsed)
     for (let k = 0; k < steps; k++) {
-      const event = match.step(keyboard.raw())
+      const event = match.step(controls.raw())
       if (match.over()) return enter('finished')
       if (!event) continue
       chase.snap()
@@ -289,6 +298,13 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     if (better) setQuality(better)
     sinceNotify += elapsed
     if (sinceNotify >= NOTIFY_EVERY) notify()
+  }
+
+  function putBack() {
+    if (drive.status !== 'driving') return
+    match.reset()
+    chase.snap()
+    notify()
   }
 
   const game: Game = {
@@ -347,8 +363,15 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     },
     showPractice(m) { practice?.add(m, performance.now()) },
     practiceCars: () => practiceNow?.cars ?? [],
+    touch: controls.touch,
+    lastUsed: controls.lastUsed,
     pause() { if (phase === 'driving') enter('paused') },
     resume() { if (phase === 'paused') enter('driving') },
+    putBack() {
+      if (phase !== 'paused') return
+      putBack()
+      enter('driving')
+    },
     restart() {
       newDrive(choice, watching, asked)
       enter('driving')
@@ -368,7 +391,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     dispose() {
       cancelAnimationFrame(frameId)
       listeners.clear()
-      keyboard.dispose()
+      controls.dispose()
       resizer.disconnect()
       window.removeEventListener('blur', game.pause)
       document.removeEventListener('visibilitychange', onVisibility)
@@ -400,14 +423,11 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   document.addEventListener('visibilitychange', onVisibility)
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onRestored)
-  keyboard.onPress(key => {
+  controls.onUsed(notify)
+  controls.onPress(key => {
     if (key === 'pause') phase === 'driving' ? game.pause() : game.resume()
     else if (key === 'swap') game.swap()
-    else if (phase === 'driving' && drive.status === 'driving') {
-      match.reset()
-      chase.snap()
-      notify()
-    }
+    else if (phase === 'driving') putBack()
   })
   frameId = requestAnimationFrame(now => {
     lastFrame = now

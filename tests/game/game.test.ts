@@ -279,3 +279,29 @@ it('shows the reach of the sensors from above until a drive starts', () => {
   expect(drawing.view).toBe('road')
   expect(drawing.colours.slice(-1)).toEqual([YOURS])
 })
+
+it('pausing releases the touch buttons, and the car does not accelerate by itself afterwards', () => {
+  win.dispatchEvent(Object.assign(new Event('keyup'), { code: 'ArrowUp' }))
+  game.touch.press(1, 'up')
+  driveFor(50)
+  expect(game.drive().input.throttle).toBeGreaterThan(0)
+  game.pause()
+  game.resume()
+  // The pedal comes up gradually.
+  driveFor(10)
+  const speed = game.drive().car.u
+  driveFor(50)
+  expect(game.drive().input.throttle).toBe(0)
+  expect(game.drive().car.u).toBeLessThan(speed)
+})
+
+it('puts the car back from the pause menu and drives on', () => {
+  game.pause()
+  game.putBack()
+  expect(game.phase()).toBe('driving')
+  expect(game.drive().car.u).toBe(0)
+  expect(game.drive().events.map(e => e.kind)).toEqual(['reset'])
+  // Only from the menu.
+  game.putBack()
+  expect(game.drive().events).toHaveLength(1)
+})

@@ -29,7 +29,7 @@ export function hudModel(d: Drive, aiStuck = false): HudModel {
     speed: Math.round(Math.abs(d.car.u) * 3.6),
     progress: clamp((d.place.s - d.route.startS) / (d.route.finishS - d.route.startS), 0, 1),
     clean: isCleanSoFar(d),
-    notice: aiStuck ? { title: 'Your AI is stuck here', detail: 'Press T to take the wheel.' } : notice(d)
+    notice: aiStuck ? { title: 'Your AI is stuck here', detail: 'Take the wheel to help it.' } : notice(d)
   }
 }
 

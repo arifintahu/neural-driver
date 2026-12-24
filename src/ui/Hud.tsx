@@ -5,10 +5,11 @@ import { hudModel } from './hudModel'
 import { aiDoing, gapModel } from './raceModel'
 import { RouteMap } from './RouteMap'
 import { SensorViews } from './SensorViews'
+import { TouchControls } from './TouchControls'
 
 export function Hud({ game }: { game: Game }) {
   const drive = game.drive(), { clean, notice, route, lap } = hudModel(drive, game.aiStuck())
-  const pilot = game.pilot(), ghost = game.ghost(), gap = gapModel(game.gap(), game.rival())
+  const touch = game.lastUsed() === 'touch', pilot = game.pilot(), ghost = game.ghost(), gap = gapModel(game.gap(), game.rival())
   const time = useRef<HTMLElement>(null), speed = useRef<HTMLElement>(null)
 
   // Time and speed change on every frame, so they skip React.
@@ -25,7 +26,7 @@ export function Hud({ game }: { game: Game }) {
   }, [game])
 
   return (
-    <div className={pilot === 'ai' ? 'hud watching' : 'hud'}>
+    <div className={`hud${pilot === 'ai' ? ' watching' : ''}${touch ? ' touch' : ''}`}>
       <div className="hud-left">
         <div className="card time">
           <span>{route}</span>
@@ -86,13 +87,15 @@ export function Hud({ game }: { game: Game }) {
         type="button" className={`button swap ${pilot === 'ai' ? 'primary' : 'ai'}`}
         onClick={e => { e.currentTarget.blur(); game.swap() }}
       >
-        {pilot === 'ai' ? 'Take the wheel' : 'Let AI drive'} <kbd>T</kbd>
+        {pilot === 'ai' ? 'Take the wheel' : 'Let AI drive'} {game.lastUsed() === 'keys' && <kbd>T</kbd>}
       </button>
 
       <div className={pilot === 'ai' ? 'speed ai' : 'speed'}>
         <strong ref={speed} />
         <span>km/h</span>
       </div>
+
+      {touch && pilot === 'you' && <TouchControls touch={game.touch} />}
     </div>
   )
 }

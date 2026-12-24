@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CROSSOVER } from '../../src/core/cars'
 import { applyHelp, smoothInput, type RawInput } from '../../src/core/controls'
+import { createDrive, stepDrive } from '../../src/core/drive'
 import { buildRoute, locate, pointAt } from '../../src/core/route'
 import { createCar, type Input } from '../../src/core/vehicle'
 
@@ -25,6 +26,26 @@ describe('smoothInput', () => {
   it('cancels left and right together', () => {
     expect(hold(rest, keys({ left: true, right: true }), 10).steer).toBe(0)
   })
+
+  it('half a trigger gives half the throttle, and half a stick half the steering', () => {
+    const half = keys({ stick: { steer: -0.5, throttle: 0.5, brake: 0 } })
+    expect(hold(rest, half, 60)).toEqual({ steer: -0.5, throttle: 0.5, brake: 0, handbrake: 0 })
+    const full = hold(rest, keys({ stick: { steer: 1, throttle: 1, brake: 0 } }), 60)
+    expect(hold(full, half, 60)).toEqual({ steer: -0.5, throttle: 0.5, brake: 0, handbrake: 0 })
+  })
+
+  it('a key and a stick together never give more than everything', () => {
+    const both = keys({ right: true, up: true, stick: { steer: 0.8, throttle: 0.5, brake: 0 } })
+    expect(hold(rest, both, 60)).toMatchObject({ steer: 1, throttle: 1 })
+  })
+})
+
+it('driving help also works with a stick', () => {
+  const drive = createDrive({ type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' }, CROSSOVER, true)
+  drive.car.u = 30
+  for (let k = 0; k < 40; k++) stepDrive(drive, keys({ stick: { steer: 1, throttle: 1, brake: 0 } }))
+  expect(drive.input.steer).toBeGreaterThan(0.9)
+  expect(drive.applied.steer).toBeLessThan(0.5)
 })
 
 describe('applyHelp', () => {

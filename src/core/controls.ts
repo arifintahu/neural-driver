@@ -6,18 +6,25 @@ import type { Place, Route } from './route'
 import { roadGrip } from './surface'
 import { G, type CarState, type Input } from './vehicle'
 
-export type RawInput = { left: boolean; right: boolean; up: boolean; down: boolean; handbrake: boolean }
+export type RawInput = {
+  left: boolean; right: boolean; up: boolean; down: boolean; handbrake: boolean
+  /** From a gamepad, and only there when something is moved. Steering is -1 to 1, the pedals are 0 to 1. */
+  stick?: { steer: number; throttle: number; brake: number }
+}
 
 const approach = (from: number, to: number, step: number) =>
   Math.abs(to - from) <= step + 1e-9 ? to : from + Math.sign(to - from) * step
 
 export function smoothInput(prev: Input, raw: RawInput, dt: number): Input {
-  const steer = Number(raw.right) - Number(raw.left)
-  const pedal = (from: number, on: boolean) => approach(from, on ? 1 : 0, (on ? 5 : 8) * dt)
+  const steer = clamp(Number(raw.right) - Number(raw.left) + (raw.stick?.steer ?? 0), -1, 1)
+  const pedal = (from: number, on: boolean, pressed = 0) => {
+    const to = Math.max(Number(on), pressed)
+    return approach(from, to, (to >= from ? 5 : 8) * dt)
+  }
   return {
     steer: approach(prev.steer, steer, (steer === 0 ? 4 : 2.5) * dt),
-    throttle: pedal(prev.throttle, raw.up),
-    brake: pedal(prev.brake, raw.down),
+    throttle: pedal(prev.throttle, raw.up, raw.stick?.throttle),
+    brake: pedal(prev.brake, raw.down, raw.stick?.brake),
     handbrake: raw.handbrake ? 1 : 0
   }
 }

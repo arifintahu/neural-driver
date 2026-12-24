@@ -57,7 +57,8 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [parts])
 
-  const phase = parts?.game.phase()
+  const phase = parts?.game.phase(), upright = useMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 600px)')
+  useEffect(() => { if (upright && phase === 'driving') parts?.game.pause() }, [parts, phase, upright])
   useEffect(() => { parts?.game.setVisible(page === 'garage' || page === 'sensors') }, [parts, page])
   useEffect(() => {
     if (phase === 'start') parts?.game.showSensors(page === 'sensors' ? choice.sensors : null)
@@ -189,7 +190,7 @@ export function App() {
         return page === 'garage'
           ? (
             <Garage
-              car={choice.car} onCar={pickCar} coach={coach} {...help} firstVisit={firstVisit}
+              car={choice.car} onCar={pickCar} coach={coach} {...help} firstVisit={firstVisit} used={game.lastUsed()}
               night={game.choice().route.weather === 'night'}
             />
           )
@@ -204,7 +205,8 @@ export function App() {
       case 'paused':
         return (
           <PauseMenu
-            {...help} onResume={game.resume} onRestart={game.restart} onChangeRoute={changeRoute} onLeave={() => leaveTo('garage')}
+            {...help} upright={upright} onResume={game.resume}
+            onPutBack={game.lastUsed() !== 'keys' && game.drive().status === 'driving' ? game.putBack : null} onRestart={game.restart} onChangeRoute={changeRoute} onLeave={() => leaveTo('garage')}
           />
         )
       case 'finished':
@@ -233,6 +235,16 @@ export function App() {
         return <NoGraphics lost />
     }
   }
+}
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia(query), update = () => setMatches(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [query])
+  return matches
 }
 
 function Building() {
