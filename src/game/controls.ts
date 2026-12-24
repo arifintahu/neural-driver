@@ -22,6 +22,8 @@ export function createControls(target: EventTarget, readPads: () => (Gamepad | n
   const use = (next: Used) => {
     if (used === next) return
     used = next
+    // The buttons disappear, and then nobody notices that a finger lifts.
+    if (used !== 'touch') touch.releaseAll()
     listener?.()
   }
   const onKey = () => use('keys')

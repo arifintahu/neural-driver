@@ -1,26 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { carById } from '../core/cars'
-import { createDrive, driveOn, stepDrive, type Drive } from '../core/drive'
 import { clamp } from '../core/math'
-import { createLayers, toInput } from '../core/pilot'
-import { maskInputs, readInputs } from '../core/sensors'
 import type { Student } from '../core/student'
-import { createStuckWatch } from '../core/stuckWatch'
 import { setupOf, type Choice } from '../game/choice'
 import { createClock } from '../game/loop'
-import { brainGroups, brainText, brightness, COLUMNS, pedalWord, steeringWord, strongest, type Group } from './brainModel'
+import { brainGroups, brainText, COLUMNS, pedalWord, steeringWord, strongest, type Group } from './brainModel'
+import { createRun, type Seen } from './brainRun'
 import { roadInText } from './names'
 import { Bars } from './Practice'
 import { practiceModel } from './practiceModel'
 import { TopBar } from './TopBar'
 
-/** The road it drives here. It is a test road, so it never practised on it. */
-const ROAD = 7001
 const SAY_EVERY = 1000
 /** Space between two groups of dots, in dots. */
 const GAP = 3
-
-type Seen = { inputs: number[]; layers: Float32Array[] }
 
 /** View only: the player's AI drives a road while its network is drawn. */
 export function Brain({ student, choice }: { student: Student; choice: Choice }) {
@@ -104,32 +96,6 @@ export function Brain({ student, choice }: { student: Student; choice: Choice })
       </main>
     </div>
   )
-}
-
-/** The player's AI on a road of its own, starting again at the end or when it is stuck. */
-function createRun(student: Student, { car, sensors }: Choice) {
-  const { weather, obstacles } = student.setup ?? { weather: 'clear', obstacles: 'some' }
-  const road = createDrive({ type: student.route, seed: ROAD, weather, obstacles }, carById(car), false)
-  const layers = createLayers(student.best)
-  let d: Drive = road, stuck = createStuckWatch(), seen: Seen
-  const look = () => {
-    const inputs = maskInputs(readInputs(d), sensors)
-    seen = { inputs: brightness(inputs), layers: layers(inputs) }
-  }
-  look()
-  return {
-    drive: () => d,
-    seen: () => seen,
-    step() {
-      const [steer, pedal] = seen.layers[2]
-      stepDrive(d, toInput(steer, pedal, d.car.u))
-      if (stuck.step(d) || d.status === 'finished') {
-        d = driveOn(road, road.spec, false)
-        stuck = createStuckWatch()
-      }
-      look()
-    }
-  }
 }
 
 function meter(bar: HTMLElement, n: number) {

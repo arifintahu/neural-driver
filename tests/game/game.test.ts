@@ -330,3 +330,10 @@ it('M turns the sound off and on while driving', () => {
   press('KeyM')
   expect(game.sound()).toBe(true)
 })
+
+it('giving the wheel to the AI releases the touch buttons, so the car does not accelerate by itself afterwards', () => {
+  game.touch.press(1, 'up')
+  game.swap()
+  game.swap()
+  expect(game.touch.raw().up).toBe(false)
+})

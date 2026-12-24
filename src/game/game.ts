@@ -354,6 +354,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     swap() {
       if (phase !== 'driving') return
       match.swap()
+      // The buttons disappear, and then nobody notices that a finger lifts.
+      controls.touch.releaseAll()
       rival = null
       paint()
       notify()

@@ -11,8 +11,8 @@ const pad = (throttle: number) => ({
 it('puts keys, touch and gamepad together', () => {
   const t = new EventTarget(), controls = createControls(t, () => [pad(1)], false)
   t.dispatchEvent(key('ArrowLeft'))
-  controls.touch.press(1, 'down')
   controls.poll()
+  controls.touch.press(1, 'down')
   expect(controls.raw()).toEqual({
     left: true, right: false, up: false, down: true, handbrake: false, stick: { steer: 0, throttle: 1, brake: 0 }
   })
@@ -53,4 +53,24 @@ it('lets go of the touch buttons when the window loses focus or the phone is tur
     t.dispatchEvent(new Event(type))
     expect(controls.raw().up).toBe(false)
   }
+})
+
+it('lets go of the touch buttons when they disappear, because a key or the gamepad was used', () => {
+  let throttle = 0
+  const t = new EventTarget(), controls = createControls(t, () => [pad(throttle)], true)
+  controls.touch.press(1, 'up')
+  t.dispatchEvent(key('KeyM'))
+  expect(controls.raw().up).toBe(false)
+  t.dispatchEvent(finger('touch'))
+  controls.touch.press(2, 'left')
+  throttle = 1
+  controls.poll()
+  expect(controls.raw().left).toBe(false)
+})
+
+it('keeps the first finger that brings the touch buttons back', () => {
+  const t = new EventTarget(), controls = createControls(t, () => [], false)
+  controls.touch.press(1, 'up')
+  t.dispatchEvent(finger('touch'))
+  expect(controls.raw().up).toBe(true)
 })
