@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CARS } from '../../src/core/cars'
+import { runFull } from '../../src/core/exam'
 import { rng } from '../../src/core/math'
+import { createPilot } from '../../src/core/pilot'
 import { ROUTE_TYPES, type RouteType } from '../../src/core/route'
+import { DEFAULT_SENSORS } from '../../src/core/sensors'
 import { createStudent } from '../../src/core/student'
 import { exportAi } from '../../src/game/aiFile'
 import { FIRST_CHOICE } from '../../src/game/choice'
@@ -81,4 +85,30 @@ it('every car and weather gets the driver of its road, slow cars do not', () => 
   }
   expect(readyMadeFor(all, { ...FIRST_CHOICE, route: { ...route, obstacles: 'traffic' } })).toBeNull()
   expect(readyMadeFor(all, { ...FIRST_CHOICE, route: { ...route, type: 'snow' } })).toBeNull()
+})
+
+describe('the files in public/drivers', () => {
+  const all = loadReadyMades((async (url: string) => {
+    const text = readFileSync(`public${url}`, 'utf8')
+    return { ok: true, json: async () => JSON.parse(text), text: async () => text }
+  }) as unknown as typeof fetch)
+
+  it('there is a driver for every road', async () => {
+    expect(Object.keys(await all)).toEqual(ROUTE_TYPES)
+  })
+
+  it.each(ROUTE_TYPES)('the %s driver finishes one road of its kind with every car', async type => {
+    const pilot = createPilot((await all)[type]!.student.best, DEFAULT_SENSORS)
+    for (const car of CARS) {
+      expect(runFull(pilot, { type, seed: 7001, weather: 'clear', obstacles: 'some' }, car).finished, car.id).toBe(true)
+    }
+  })
+
+  it('the previous version is measured the same way or null, and was worse', async () => {
+    for (const { entry } of Object.values(await all)) {
+      if (!entry.previous) continue
+      expect(Object.keys(entry.previous).sort()).toEqual(['cleanRate', 'finishRate', 'medianTime', 'version'])
+      expect(shouldRelease(entry, entry.previous)).toBe(true)
+    }
+  })
 })

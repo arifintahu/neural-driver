@@ -16,10 +16,10 @@ type ReadyMadeCard = {
 }
 
 const ABOUT: Record<RouteType, [name: string, line: string]> = {
-  coast: ['Coast driver', 'Keeps right and brakes early for the cones.'],
-  circuit: ['Circuit driver', 'Uses the whole track, three laps in a row.'],
-  forest: ['Trail driver', 'Goes around the rocks instead of over them.'],
-  snow: ['Snow driver', 'Slow hands, long braking.']
+  coast: ['Coast driver', 'Keeps left and hardly ever leaves the road.'],
+  circuit: ['Circuit driver', 'Stays left and brakes for a long time, three laps in a row.'],
+  forest: ['Trail driver', 'Slows down for rocks, but often leaves the trail.'],
+  snow: ['Snow driver', 'Drives slowly and brakes in short taps.']
 }
 
 export function driversModel(studentOf: (type: RouteType) => Student | null, all: ReadyMades) {
