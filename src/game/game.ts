@@ -1,4 +1,4 @@
-// Connects the drive, the keyboard and the drawing. The screens only talk to this.
+// Connects the drive, the controls and the drawing. The screens only talk to this.
 
 import * as THREE from 'three'
 import { carById } from '../core/cars'
@@ -19,10 +19,14 @@ import { createSlowCars, slowSpots, type SlowCars } from '../view/slowCars'
 import { createStage, type Stage } from '../view/stage'
 import { buildWorld, type World } from '../view/world'
 import type { Choice } from './choice'
-import { createKeyboard } from './keyboard'
+import { createControls, type Used } from './controls'
 import { createClock } from './loop'
 import { createMatch, type Driver, type Match } from './match'
 import { createPracticeMotion, type PracticeMotion } from './practiceMotion'
+import { createSound } from './sound'
+import { crashVolume, soundOf } from './soundModel'
+import { createSpeedMeter } from './speedMeter'
+import type { Touch } from './touch'
 
 export type GamePhase = 'start' | 'driving' | 'paused' | 'finished' | 'practice' | 'graphicsLost'
 export type Rival = 'mine' | 'readyMade' | null
@@ -39,7 +43,8 @@ export type Game = {
   showSensors(on: Sensors | null): void
   /** Whether a menu lets the player see the car. */
   setVisible(on: boolean): void
-  start(c: Choice): void
+  /** With 'readyMade' it is raced even when the player's AI can finish, until the next start. */
+  start(c: Choice, against?: 'readyMade'): void
   /** Lets the player's AI drive alone. */
   watch(c: Choice): void
   /** Who drives from the next drive on. */
@@ -63,11 +68,21 @@ export type Game = {
   practise(c: Choice): void
   showPractice(m: Extract<FromWorker, { kind: 'cars' }>): void
   practiceCars(): CarState[]
+  /** The buttons on a phone. */
+  touch: Touch
+  /** What the player used last to drive or to tap. */
+  lastUsed(): Used
   pause(): void
   resume(): void
+  /** From the pause menu: puts the car back on the road and drives on. */
+  putBack(): void
   restart(): void
   leave(): void
   setHelp(on: boolean): void
+  sound(): boolean
+  setSound(on: boolean): void
+  /** How fast the picture is drawn, and its quality and size in pixels. */
+  speed(): { fps: number; slowest: number; quality: Quality; width: number; height: number }
   /** Called on every change of phase or road, and 10 times a second while driving or practising. */
   subscribe(fn: () => void): () => void
   dispose(): void
@@ -76,6 +91,8 @@ export type Game = {
 /** Yellow is always the player and blue always the AI. The paint is a bit darker, because daylight brightens it. */
 const YOUR_COLOUR = '#f7a900', AI_COLOUR = '#0a5bd3'
 const NOTIFY_EVERY = 0.1
+/** What browsers count as the player doing something. */
+const WAKES = ['keydown', 'pointerup', 'click']
 const UP = new THREE.Vector3(0, 1, 0)
 const sameRoad = (a: RouteSpec, b: RouteSpec) =>
   a.type === b.type && a.seed === b.seed && a.weather === b.weather && a.obstacles === b.obstacles
@@ -88,19 +105,21 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   let phaseBeforeLoss: GamePhase = 'start'
   let mine: Driver = () => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0 })
   let mineCanFinish = false, readyMade: Driver | null = null
-  let watching = false, rival: Rival = null
+  let watching = false, rival: Rival = null, asked: 'readyMade' | undefined
   let choice = first, match: Match = createMatch(first, { help, mine, rival: null, watch: false }), drive = match.drive
   let practice: PracticeMotion | null = null, practiceNow: ReturnType<PracticeMotion['at']> = null
   let stage: Stage, world: World, slowCars: SlowCars | null = null, sensorView: SensorView, model: CarModel, ghostModel: CarModel
   /** Built when practice is first shown. */
   let practiceModels: CarModel[] = []
   let frameId = 0, lastFrame = 0, sinceNotify = 0
-  let visible = true, turning = 0
+  let visible = true, turning = 0, soundOn = true
   let viewId: RoadView = 'road', fromAbove: Sensors | null = null
   /** The picture is out of date, although no time is passing. */
   let stale = true
 
-  const keyboard = createKeyboard(window), clock = createClock(), chase = createChase()
+  const phone = window.matchMedia('(pointer: coarse)').matches
+  const controls = createControls(window, () => navigator.getGamepads?.() ?? [], phone), clock = createClock(), chase = createChase(), sound = createSound()
+  let meter = createSpeedMeter()
   const picker = createQualityPicker(quality), listeners = new Set<() => void>()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const carAt = new THREE.Vector3()
@@ -113,7 +132,9 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     phase = next
     stale = true
     clock.reset()
-    keyboard.releaseAll()
+    meter = createSpeedMeter()
+    controls.releaseAll()
+    if (phase !== 'driving') sound.update(null)
     notify()
   }
 
@@ -158,12 +179,13 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     stage.dispose()
   }
   const paint = () => model.setColour(match.pilot() === 'ai' || fromAbove ? AI_COLOUR : YOUR_COLOUR)
-  const newDrive = (next: Choice, watch = false) => {
+  const newDrive = (next: Choice, watch = false, against?: 'readyMade') => {
     const redraw = !sameRoad(next.route, choice.route), otherCar = next.car !== choice.car
     choice = next
     watching = watch
+    asked = against
     fromAbove = null
-    rival = watch ? null : mineCanFinish ? 'mine' : readyMade && 'readyMade'
+    rival = watch ? null : mineCanFinish && !(against && readyMade) ? 'mine' : readyMade && 'readyMade'
     match = createMatch(choice, { help, mine, rival: rival === 'mine' ? mine : rival && readyMade, watch })
     drive = match.drive
     practice = practiceNow = null
@@ -255,6 +277,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     frameId = requestAnimationFrame(frame)
     const elapsed = (now - lastFrame) / 1000
     lastFrame = now
+    controls.poll()
     if (phase === 'graphicsLost') return
     if (phase === 'practice') {
       drawPractice(now, Math.min(elapsed, 0.1))
@@ -275,18 +298,28 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
 
     const { steps, alpha } = clock.advance(elapsed)
     for (let k = 0; k < steps; k++) {
-      const event = match.step(keyboard.raw())
+      const speed = Math.hypot(drive.car.u, drive.car.v), event = match.step(controls.raw())
       if (match.over()) return enter('finished')
       if (!event) continue
+      if (event.kind === 'crash') sound.crash(crashVolume(speed))
       chase.snap()
       notify()
     }
     draw(alpha, Math.min(elapsed, 0.1))
+    sound.update(soundOf(drive))
 
+    meter.frame(elapsed * 1000)
     const better = picker.frame(elapsed)
     if (better) setQuality(better)
     sinceNotify += elapsed
     if (sinceNotify >= NOTIFY_EVERY) notify()
+  }
+
+  function putBack() {
+    if (drive.status !== 'driving') return
+    match.reset()
+    chase.snap()
+    notify()
   }
 
   const game: Game = {
@@ -305,8 +338,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       stale = true
     },
     setVisible(on) { visible = on },
-    start(next) {
-      newDrive(next)
+    start(next, against) {
+      newDrive(next, false, against)
       enter('driving')
     },
     watch(next) {
@@ -321,6 +354,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     swap() {
       if (phase !== 'driving') return
       match.swap()
+      // The buttons disappear, and then nobody notices that a finger lifts.
+      controls.touch.releaseAll()
       rival = null
       paint()
       notify()
@@ -345,10 +380,17 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     },
     showPractice(m) { practice?.add(m, performance.now()) },
     practiceCars: () => practiceNow?.cars ?? [],
+    touch: controls.touch,
+    lastUsed: controls.lastUsed,
     pause() { if (phase === 'driving') enter('paused') },
     resume() { if (phase === 'paused') enter('driving') },
+    putBack() {
+      if (phase !== 'paused') return
+      putBack()
+      enter('driving')
+    },
     restart() {
-      newDrive(choice, watching)
+      newDrive(choice, watching, asked)
       enter('driving')
     },
     leave() {
@@ -359,6 +401,13 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       help = drive.help = on
       notify()
     },
+    sound: () => soundOn,
+    setSound(on) {
+      soundOn = on
+      sound.setMuted(!on)
+      notify()
+    },
+    speed: () => ({ ...meter.read(), quality, width: canvas.width, height: canvas.height }),
     subscribe(fn) {
       listeners.add(fn)
       return () => { listeners.delete(fn) }
@@ -366,7 +415,9 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     dispose() {
       cancelAnimationFrame(frameId)
       listeners.clear()
-      keyboard.dispose()
+      controls.dispose()
+      sound.dispose()
+      WAKES.forEach(type => window.removeEventListener(type, sound.wake))
       resizer.disconnect()
       window.removeEventListener('blur', game.pause)
       document.removeEventListener('visibilitychange', onVisibility)
@@ -392,20 +443,20 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   }
 
   createView()
+  WAKES.forEach(type => window.addEventListener(type, sound.wake))
+  sound.update(null)
   const resizer = new ResizeObserver(resize)
   resizer.observe(canvas)
   window.addEventListener('blur', game.pause)
   document.addEventListener('visibilitychange', onVisibility)
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onRestored)
-  keyboard.onPress(key => {
+  controls.onUsed(notify)
+  controls.onPress(key => {
     if (key === 'pause') phase === 'driving' ? game.pause() : game.resume()
     else if (key === 'swap') game.swap()
-    else if (phase === 'driving' && drive.status === 'driving') {
-      match.reset()
-      chase.snap()
-      notify()
-    }
+    else if (key === 'mute') { if (phase === 'driving') game.setSound(!soundOn) }
+    else if (phase === 'driving') putBack()
   })
   frameId = requestAnimationFrame(now => {
     lastFrame = now

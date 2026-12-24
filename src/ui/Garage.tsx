@@ -1,19 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
 import { CARS, type CarId } from '../core/cars'
 import type { Coach } from '../game/coach'
+import type { Used } from '../game/controls'
 import { AiCard } from './AiCard'
 import { garageModel } from './garageModel'
 import { HelpSwitch } from './HelpSwitch'
 import { Problem } from './Problem'
 import { TopBar } from './TopBar'
 
-const CONTROLS: [keys: string, does: string][] = [
-  ['Arrows or WASD', 'Drive'],
-  ['Space', 'Handbrake'],
-  ['R', 'Get back on the road'],
-  ['T', 'Swap with your AI'],
-  ['Esc', 'Pause']
-]
+const CONTROLS: Record<Used, [control: string, does: string][]> = {
+  keys: [
+    ['Arrows or WASD', 'Drive'],
+    ['Space', 'Handbrake'],
+    ['R', 'Get back on the road'],
+    ['T', 'Swap with your AI'],
+    ['M', 'Sound on or off'],
+    ['Esc', 'Pause']
+  ],
+  touch: [
+    ['Left thumb', 'Steer'],
+    ['Right thumb', 'Accelerate and brake'],
+    ['Let AI drive', 'Swap with your AI'],
+    ['Pause', 'Get back on the road']
+  ],
+  gamepad: [
+    ['Left stick', 'Steer'],
+    ['Triggers', 'Accelerate and brake'],
+    ['A', 'Handbrake'],
+    ['B', 'Get back on the road'],
+    ['Y', 'Swap with your AI'],
+    ['Start', 'Pause']
+  ]
+}
 
 type Props = {
   car: CarId
@@ -22,11 +40,13 @@ type Props = {
   help: boolean
   onHelp: (on: boolean) => void
   firstVisit: boolean
+  /** What the player drives with. */
+  used: Used
   /** Night in the picture behind the text. */
   night: boolean
 }
 
-export function Garage({ car, onCar, coach, help, onHelp, firstVisit, night }: Props) {
+export function Garage({ car, onCar, coach, help, onHelp, firstVisit, used, night }: Props) {
   const model = garageModel(car, coach.latest())
   const [howTo, setHowTo] = useState(firstVisit), next = useRef<HTMLAnchorElement>(null)
   useEffect(() => next.current?.focus({ preventScroll: true }), [])
@@ -42,7 +62,7 @@ export function Garage({ car, onCar, coach, help, onHelp, firstVisit, night }: P
           {howTo && (
             <section className="panel how-to" aria-label="How to drive">
               <dl className="controls">
-                {CONTROLS.map(([keys, does]) => <div key={keys}><dt>{keys}</dt><dd>{does}</dd></div>)}
+                {CONTROLS[used].map(([control, does]) => <div key={control}><dt>{control}</dt><dd>{does}</dd></div>)}
               </dl>
               <HelpSwitch on={help} onChange={onHelp} />
             </section>

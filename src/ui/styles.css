@@ -46,15 +46,16 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 .brand { display: flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 900; }
 .brand svg { color: var(--you); }
 .top-bar nav { display: flex; gap: 4px; }
-.top-bar a { display: flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 8px; color: #fff; font-weight: 700; text-decoration: none; }
-.top-bar a:hover { background: #26343f; }
+.top-bar a { display: flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 8px; color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.top-bar a:hover, .sound:hover { background: #26343f; }
+.sound { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 8px; background: none; }
 .top-bar a[aria-current] { background: #fff; color: var(--ink); }
 .top-bar :focus-visible { outline-color: var(--you); box-shadow: none; }
 
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 label { position: relative; cursor: pointer; touch-action: manipulation; }
 
-.garage, .routes, .sensors { position: fixed; inset: 0; overflow: auto; display: grid; grid-template-rows: auto 1fr; }
+.garage, .routes, .drivers, .brain, .sensors { position: fixed; inset: 0; overflow: auto; display: grid; grid-template-rows: auto 1fr; }
 /* Haze behind the name, so it stays readable in front of trees and at night. */
 .garage { background: radial-gradient(56vw 300px at 14vw 130px, rgb(230 236 240 / 0.94) 45%, transparent); }
 .garage.night { background: none; }
@@ -116,6 +117,51 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 .go { margin-left: auto; display: flex; gap: 12px; }
 .go .button { display: flex; align-items: center; gap: 10px; min-height: 64px; }
 .routes .problem { margin: 0 40px 24px; background: var(--mist); }
+
+/* AI drivers */
+.drivers { background: var(--mist); }
+.drivers main { display: grid; grid-template-columns: 420px minmax(0, 1fr); align-content: start; gap: 40px; padding: 40px; }
+.your-ai { align-self: start; display: grid; gap: 18px; background: var(--ai); color: #fff; }
+.your-ai dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 12px 0; border-top: 2px solid #3b7ce0; }
+.your-ai dd { font-weight: 800; }
+.your-ai .button { background: #fff; color: var(--ink); }
+.your-ai .button:hover { background: var(--mist); }
+.your-ai :focus-visible { outline-color: #fff; box-shadow: 0 0 0 3px var(--ink); }
+.ready-made ul { display: grid; gap: 16px; margin: 20px 0 0; padding: 0; list-style: none; }
+.ready-made li { position: relative; min-height: 164px; padding-left: 200px; overflow: hidden; }
+.ready-made img { position: absolute; left: 0; top: 0; width: 200px; height: 100%; object-fit: cover; }
+.ready-made li > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 4px 24px; min-height: 164px; padding: 16px 24px; }
+.ready-made li > div > * { grid-column: 1; }
+.ready-made h3 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.2; }
+.ready-made .version { color: var(--ai); font-weight: 700; }
+.ready-made .actions { grid-area: 1 / 2 / span 4 / auto; align-self: center; min-width: 170px; }
+.ready-made .actions[role='group'] { grid-area: auto / 1 / auto / -1; margin-top: 8px; }
+
+/* Brain */
+.brain { background: var(--ink); color: #fff; }
+.brain main { display: grid; grid-template-rows: auto minmax(460px, 1fr) auto; gap: 24px; padding: 28px 40px 36px; }
+.brain :focus-visible { outline-color: var(--you); box-shadow: none; }
+.brain .button { color: var(--ink); }
+.brain h1 { font-size: 40px; }
+.brain h1:focus { outline: none; }
+.brain header p { max-width: 760px; margin-top: 8px; }
+.brain .top-bar { border-bottom: 2px solid #33424f; }
+.brain-net { display: grid; grid-template-columns: 250px minmax(0, 1fr) 210px; gap: 16px; min-height: 0; }
+.brain-net ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.brain-net li { display: grid; align-content: center; min-height: 0; text-align: right; line-height: 1.2; }
+.brain-net li small { display: block; font-size: 16px; font-weight: 600; }
+.brain-net li.off { color: #a9b6c0; }
+.brain-canvas { position: relative; min-width: 0; }
+.brain-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.brain-does { display: grid; grid-template-rows: 1fr 1fr; }
+.brain-does div { display: grid; align-content: center; gap: 10px; }
+.brain-does strong { font-size: 22px; }
+.meter { position: relative; height: 14px; border-radius: 7px; background: linear-gradient(#fff, #fff) center / 2px 100% no-repeat #33424f; overflow: hidden; }
+.meter i { position: absolute; top: 0; bottom: 0; background: #6ea8ff; }
+.brain-foot { display: flex; align-items: center; gap: 32px; }
+.brain-foot p { min-width: 260px; font-variant-numeric: tabular-nums; }
+.brain-foot figure { width: 420px; margin: 0 0 0 auto; }
+.brain-foot .bars { height: 64px; }
 
 /* Sensors */
 .sensors main { display: grid; grid-template-columns: 440px 300px; justify-content: space-between; gap: 24px; padding: 32px 40px 40px; }
@@ -209,6 +255,7 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 .veil.solid { background: var(--mist); }
 .dialog { display: grid; gap: 24px; width: min(460px, 100%); }
 .dialog h1 { font-size: 40px; }
+.switches { display: grid; gap: 12px; }
 
 /* Driving */
 .hud { position: fixed; inset: 32px; pointer-events: none; }
@@ -239,6 +286,8 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 .sees select { display: none; width: 100%; min-height: 48px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; color: inherit; font: inherit; pointer-events: auto; }
 .sees p { padding: 10px 14px 8px; font-size: 17px; line-height: 1.35; }
 .watching .notice { top: 124px; }
+.speed-card { width: 260px; padding: 12px 16px; display: grid; justify-items: start; gap: 8px; }
+.speed-card button { min-width: 88px; min-height: 44px; border-radius: 8px; background: var(--mist); font-weight: 700; }
 .hud-bottom { left: 0; bottom: 0; display: flex; align-items: flex-end; gap: 12px; }
 .lap-map { display: grid; justify-items: start; gap: 12px; }
 .lap { padding: 10px 20px; font-size: 22px; font-weight: 800; }
@@ -252,6 +301,24 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 .speed.ai { border-color: var(--ai); }
 .speed strong { font-size: 60px; font-weight: 900; line-height: 0.95; font-variant-numeric: tabular-nums; }
 
+/* Beside the notch of a phone. */
+.garage, .routes, .drivers, .brain, .sensors, .screen, .practice, .veil {
+  border: solid transparent; border-width: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* Buttons for the thumbs, measured from the edges of the screen. */
+.touch-controls { inset: 0; }
+.touch-controls button {
+  position: absolute; bottom: 0; display: grid; place-items: center; width: 84px; height: 84px; padding: 0; border-radius: 50%;
+  background: rgb(255 255 255 / 0.88); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.touch-controls button:active { background: #fff; transform: scale(0.94); }
+.touch-controls .left { left: 0; }
+.touch-controls .right { left: 100px; }
+.touch-controls .down { right: 100px; }
+.touch-controls .up { right: 0; background: var(--you); }
+.touch-controls .up:active { background: #f5b800; }
+
 @media (max-width: 1100px) {
   .top-bar { padding: 0 24px; }
   .garage main { padding: 24px; }
@@ -261,6 +328,11 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .cars label { font-size: 16px; }
   .on .road-card strong { font-size: 30px; }
   .ai-strip, .route-bar { padding-inline: 24px; }
+  .drivers main { grid-template-columns: 340px minmax(0, 1fr); gap: 24px; padding: 24px; }
+  .ready-made li { padding-left: 150px; }
+  .ready-made img { width: 150px; }
+  .ready-made li > div { grid-template-columns: minmax(0, 1fr); }
+  .ready-made .actions:not([role]) { grid-area: auto; grid-template-columns: 1fr 1fr; min-width: 0; margin-top: 8px; }
   .route-bar { gap: 12px; }
   .hud { inset: 20px; }
   .views button { padding: 0 6px; }
@@ -283,12 +355,16 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .sees select { display: block; }
   .watching .notice { top: 132px; left: auto; right: 0; transform: none; }
   .routes main { grid-template-rows: auto; align-content: start; }
+  .drivers main { grid-template-columns: 1fr; gap: 24px; padding: 16px; }
   .roads { display: grid; grid-template-columns: 1fr 1fr; }
   .roads label { min-height: 260px; }
+  .practice-bar { flex-wrap: wrap; }
+  .practice-bar > p { flex-basis: 100%; order: -1; }
 }
 
 @media (max-width: 760px) {
-  .top-bar { padding: 0 16px; }
+  .top-bar { padding: 0 8px 0 16px; }
+  .top-bar nav { gap: 0; }
   .brand { font-size: 0; }
   .garage main { grid-template: none / 1fr; padding: 16px; }
   /* Room to see the car. */
@@ -298,6 +374,17 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .road-card { left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 10px 12px; font-size: 16px; }
   .choices { flex-wrap: wrap; }
   .sensors main { grid-template-columns: 1fr; padding: 16px; }
+  .brain main { grid-template-rows: auto; padding: 16px; }
+  .brain h1 { font-size: 32px; }
+  .brain-net { grid-template-columns: 104px minmax(0, 1fr); }
+  .brain-net li small { display: none; }
+  .brain-net > * { min-height: 520px; }
+  .brain-net .brain-does { grid-column: span 2; grid-template: auto / 1fr 1fr; gap: 16px; min-height: 0; }
+  .brain-foot { flex-direction: column; align-items: stretch; gap: 16px; }
+  .brain-foot figure { width: 100%; }
+  .ready-made li { padding-left: 0; }
+  .ready-made img { position: static; display: block; width: 100%; height: 130px; }
+  .top-bar a { padding: 0 8px; }
   .ai-strip { flex-wrap: wrap; }
   .ai-strip p { flex-basis: 100%; }
   .actions.wide { grid-template-columns: 1fr; }
@@ -308,9 +395,7 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .notice { top: 92px; }
   .clean { display: none; }
   .practice { grid-template: none / 1fr; }
-  .practice > * { grid-area: auto; }
-  .practice-bar { flex-wrap: wrap; }
-  .practice-bar > p { flex-basis: 100%; }
+  .practice > *, .practice .map { grid-area: auto; }
 }
 
 @media (max-height: 780px) and (min-width: 761px) {
@@ -326,6 +411,40 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .practice .map { grid-area: 1 / 1 / span 2 / auto; place-self: end start; }
   .bars { height: 80px; }
 }
+
+/* A phone on its side. */
+@media (max-height: 480px) and (min-width: 600px) {
+  .top-bar { height: 56px; }
+  .car-title h1, .brain h1, .screen h1, .practice h1 { font-size: 36px; }
+  .car-title .lead { padding: 4px 12px; font-size: 18px; }
+  .car-title .button { margin-top: 12px; }
+  .routes main { grid-template-rows: auto; align-content: start; }
+  .roads { display: flex; height: 230px; }
+  .roads label { min-height: 0; }
+  .roads label:not(.on) .road-card { padding: 8px 12px; }
+  .road-card { left: 8px; bottom: 8px; max-width: calc(100% - 16px); font-size: 16px; line-height: 1.25; }
+  .roads .road-card strong { font-size: 18px; }
+  .veil { padding: 10px; }
+  .dialog { grid-template-columns: 1fr; gap: 14px; width: min(620px, 100%); }
+  .dialog h1 { font-size: 28px; }
+  .switches { grid-template-columns: 1fr auto; }
+  .dialog .actions { grid-template-columns: 1fr 1fr; }
+  .dialog .button { min-height: 52px; }
+}
+
+/* Driving with the thumbs. */
+.hud.touch {
+  inset: max(16px, env(safe-area-inset-top)) calc(28px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(28px + env(safe-area-inset-left));
+}
+.touch .map, .touch .clean { display: none; }
+.touch .swap { top: 0; right: 68px; bottom: auto; min-height: 56px; padding: 8px 18px; font-size: 18px; }
+.touch.watching .swap { top: auto; right: 0; bottom: 0; }
+.touch .speed { bottom: 100px; width: 84px; height: 84px; border-width: 7px; }
+.touch .speed strong { font-size: 32px; }
+.touch .speed span { font-size: 16px; line-height: 1; }
+.touch.watching .speed { right: 184px; bottom: 0; }
+.touch .hud-bottom { bottom: 100px; }
+.touch.watching .hud-bottom { bottom: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

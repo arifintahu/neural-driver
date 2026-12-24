@@ -135,8 +135,9 @@ export function createSensorView(scene: THREE.Scene): SensorView {
           if (seen(a.x, a.z)) strip(a.x, a.z, b.x, b.z, 0.22, WHITE)
         }
       }
-      for (const o of d.obstacles.items) if (seen(o.x, o.z)) frame(o.x, o.z, o.r * 2 + 0.2, 1, WHITE)
-      for (const t of d.traffic) if (seen(t.x, t.z)) frame(t.x, t.z, 2.3, 1.9, WHITE)
+      // Where the road goes next. The AI only gets its direction, and nothing about cones or cars.
+      const next = pointAt(route, Math.min(place.s + range, route.length - 2), 0)
+      strip(car.x, car.z, next.x, next.z, 0.16, SEES)
     },
     radar() {
       sector(RADAR_ANGLE, RADAR_RANGE, SEES, 0.22)

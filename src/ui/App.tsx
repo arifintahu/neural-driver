@@ -5,10 +5,13 @@ import type { RouteSpec } from '../core/route'
 import { bestKey, FIRST_CHOICE, withRoute, type Choice } from '../game/choice'
 import { createCoach, type Coach } from '../game/coach'
 import { createGame, type Drivers, type Game } from '../game/game'
-import { loadReadyMade } from '../game/readyMade'
+import { loadReadyMades } from '../game/readyMade'
 import { openStorage, type Storage } from '../game/storage'
 import { createPracticeClient } from '../practice/client'
 import { createBestDrives } from './bestDrives'
+import { Brain } from './Brain'
+import { Drivers as DriversScreen } from './Drivers'
+import { raceChoice } from './driversModel'
 import { Garage } from './Garage'
 import { Hud } from './Hud'
 import { answerTo, pageOf, PLAY } from './navigation'
@@ -18,6 +21,7 @@ import { Practice } from './Practice'
 import { Results } from './Results'
 import { Routes } from './Routes'
 import { SensorScreen } from './SensorScreen'
+import { SoundSetting } from './SoundSwitch'
 import type { Page } from './TopBar'
 
 const newSeed = () => 1000 + Math.floor(Math.random() * 9000)
@@ -54,8 +58,9 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [parts])
 
-  const phase = parts?.game.phase()
-  useEffect(() => { parts?.game.setVisible(page !== 'routes') }, [parts, page])
+  const phase = parts?.game.phase(), upright = useMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 600px)')
+  useEffect(() => { if (upright && phase === 'driving') parts?.game.pause() }, [parts, phase, upright])
+  useEffect(() => { parts?.game.setVisible(page === 'garage' || page === 'sensors') }, [parts, page])
   useEffect(() => {
     if (phase === 'start') parts?.game.showSensors(page === 'sensors' ? choice.sensors : null)
   }, [parts, page, phase, choice.sensors])
@@ -83,6 +88,8 @@ export function App() {
       const g = game, coach = createCoach({ loaded, storage, client })
       const bestDrives = createBestDrives(loaded.best, best => { void storage.saveBest(best) })
       g.setHelp(loaded.help)
+      g.setSound(loaded.sound)
+      let sound = loaded.sound
 
       let last: Drivers | null = null
       coach.subscribe(() => {
@@ -100,18 +107,23 @@ export function App() {
           if (g.rival() === 'mine' && ghost?.status === 'finished' && totalTime(ghost) < totalTime(drive)) coach.lostRace()
         }
         if (phase !== 'practice' && phase !== 'graphicsLost') coach.stop()
+        if (g.sound() !== sound) void storage.saveSound(sound = g.sound())
         refresh()
       })
       setChoice(first)
       setParts({ game: g, coach, storage, firstVisit: loaded.choice === null })
-      void loadReadyMade().then(coach.setReadyMade)
+      void loadReadyMades().then(coach.setReadyMades)
     }
   }, [])
 
   return (
     <>
       <canvas ref={canvas} className="world" aria-hidden="true" />
-      {failed ? <NoGraphics lost={false} /> : parts && (building ? <Building /> : screen(parts))}
+      {failed ? <NoGraphics lost={false} /> : parts && (
+        <SoundSetting.Provider value={{ on: parts.game.sound(), onChange: parts.game.setSound }}>
+          {building ? <Building /> : screen(parts)}
+        </SoundSetting.Provider>
+      )}
     </>
   )
 
@@ -141,12 +153,12 @@ export function App() {
         game.setDrivers(coach.drivers(c))
         run(c)
         // Leaving the drive leads to the routes, wherever it was started.
-        if (page === 'sensors') history.replaceState(null, '', '#routes')
+        if (page !== 'routes') history.replaceState(null, '', '#routes')
         location.hash = PLAY
         setBuilding(false)
       }, 50)
     }
-    const drive = () => begin(game.start), watch = () => begin(game.watch)
+    const drive = () => begin(c => game.start(c)), watch = () => begin(game.watch)
     const practise = () => begin(c => {
       game.practise(c)
       coach.practise(c)
@@ -170,10 +182,23 @@ export function App() {
             />
           )
         }
+        if (page === 'brain') {
+          // The AI for the chosen road, or the one that has learned something.
+          const student = coach.student().bestExam ? coach.student() : coach.latest() ?? coach.student()
+          return <Brain key={student.route} student={student} choice={choice} />
+        }
+        if (page === 'drivers') {
+          return (
+            <DriversScreen
+              coach={coach} type={choice.route.type} onPractise={practise}
+              onRace={type => begin(c => game.start(c, 'readyMade'), raceChoice(choice, type))}
+            />
+          )
+        }
         return page === 'garage'
           ? (
             <Garage
-              car={choice.car} onCar={pickCar} coach={coach} {...help} firstVisit={firstVisit}
+              car={choice.car} onCar={pickCar} coach={coach} {...help} firstVisit={firstVisit} used={game.lastUsed()}
               night={game.choice().route.weather === 'night'}
             />
           )
@@ -188,7 +213,8 @@ export function App() {
       case 'paused':
         return (
           <PauseMenu
-            {...help} onResume={game.resume} onRestart={game.restart} onChangeRoute={changeRoute} onLeave={() => leaveTo('garage')}
+            {...help} upright={upright} onResume={game.resume}
+            onPutBack={game.lastUsed() !== 'keys' && game.drive().status === 'driving' ? game.putBack : null} onRestart={game.restart} onChangeRoute={changeRoute} onLeave={() => leaveTo('garage')}
           />
         )
       case 'finished':
@@ -204,7 +230,7 @@ export function App() {
               })
             }}
             onDrive={drive} onAgain={game.restart} onChangeRoute={changeRoute}
-            onNewRoad={() => begin(game.start, { ...choice, route: { ...choice.route, seed: newSeed() } })}
+            onNewRoad={() => begin(c => game.start(c), { ...choice, route: { ...choice.route, seed: newSeed() } })}
           />
         )
       case 'practice':
@@ -217,6 +243,16 @@ export function App() {
         return <NoGraphics lost />
     }
   }
+}
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia(query), update = () => setMatches(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [query])
+  return matches
 }
 
 function Building() {

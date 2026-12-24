@@ -9,7 +9,7 @@ it('has one line for each view', () => {
     ['Road only', 'Just the road, the way you see it.'],
     ['Distances', 'How far it is to the nearest edge or obstacle. Orange means close.'],
     ['Lidar', 'Laser points measure the shape of everything nearby. Orange points are obstacles.'],
-    ['Camera', 'Finds the road, its edges and the objects on it. Fog cuts its reach in half.'],
+    ['Camera', 'Finds the road and the next bend. Fog cuts its reach in half.'],
     ['Radar', 'Spots cars and which side they are on, even in fog. It misses cones.'],
     ['Close range', 'Covers the last 5 metres around the car, for tight gaps.']
   ])

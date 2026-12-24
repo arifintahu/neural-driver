@@ -62,6 +62,16 @@ it('the camera sees half as far in fog', () => {
   expect(furthest('fog')).toBeLessThan(28)
 })
 
+it('the camera shows only the road, because that is all the AI gets from it', () => {
+  const drawn = (obstacles: 'none' | 'lots') => {
+    const d = drive({ obstacles })
+    putAt(d, 300)
+    view.show('camera', d, ALL)
+    return corners('lines')
+  }
+  expect(drawn('lots')).toEqual(drawn('none'))
+})
+
 it('radar marks nothing for cones, and the nearest slow car', () => {
   const cones = drive({ obstacles: 'lots' })
   putAt(cones, cones.obstacles.groups[0].fromS - 20, 2)

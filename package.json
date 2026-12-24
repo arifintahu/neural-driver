@@ -17,6 +17,7 @@
     "check:world": "vite-node scripts/check-world.ts",
     "check:learning": "vite-node scripts/check-learning.ts",
     "check:sensors": "vite-node scripts/check-sensors.ts",
+    "check:drivers": "vite-node scripts/check-drivers.ts",
     "train:driver": "vite-node scripts/train-driver.ts --",
     "test:watch": "vitest --exclude \"**/learning.test.ts\""
   },

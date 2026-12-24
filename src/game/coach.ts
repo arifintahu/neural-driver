@@ -8,7 +8,7 @@ import type { PracticeClient } from '../practice/client'
 import type { FromWorker, Speed } from '../practice/messages'
 import type { Drivers } from './game'
 import { FIRST_CHOICE, setupOf, type Choice } from './choice'
-import { readyMadeFor, type ReadyMade } from './readyMade'
+import { readyMadeFor, type ReadyMades } from './readyMade'
 import { KEPT_DRIVES, type Loaded, type Saved, type Storage } from './storage'
 
 type Stage = Extract<FromWorker, { kind: 'stage' }>['stage']
@@ -26,7 +26,7 @@ export function createCoach({ loaded, storage, client, random = Math.random }: O
   const students = { ...loaded.students }
   let lastTrained = loaded.lastTrained, type: RouteType = (loaded.choice ?? FIRST_CHOICE).route.type
   let drives = loaded.drives, problem = loaded.problem
-  let readyMade: ReadyMade | null = null
+  let readyMades: ReadyMades = {}
   let stage: Stage | null = null, failed = false, speed: Speed = 16
   const latest = () => students[lastTrained ?? ROUTE_TYPES.find(t => students[t]?.bestExam) ?? type] ?? null
   /** A new kind of road starts from what the AI learned last on another one. */
@@ -91,11 +91,11 @@ export function createCoach({ loaded, storage, client, random = Math.random }: O
     failed: () => failed,
     problem: () => problem,
     speed: () => speed,
-    readyMade: () => readyMade,
+    readyMades: () => readyMades,
     canPractise: () => ofType().length > 0 || student.bestExam !== null,
     drivers: (c: Choice): Drivers => ({
       mine: student.best, sensors: c.sensors, mineCanFinish: student.bestExam?.full?.finished ?? false,
-      readyMade: readyMadeFor(readyMade, c)?.student ?? null
+      readyMade: readyMadeFor(readyMades, c)?.student ?? null
     }),
 
     teach(drive: Recording, c: Choice) {
@@ -127,8 +127,8 @@ export function createCoach({ loaded, storage, client, random = Math.random }: O
     lostRace() {
       if (!student.milestones.some(m => m.kind === 'fasterThanYou')) keep(raceWon(student))
     },
-    setReadyMade(r: ReadyMade | null) {
-      readyMade = r
+    setReadyMades(all: ReadyMades) {
+      readyMades = all
       changed()
     },
     subscribe(fn: () => void) {

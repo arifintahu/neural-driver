@@ -1,11 +1,10 @@
 # Neural Driver
 
 A 3D driving game in the browser. You pick a car and a road, drive it, teach the drive to an
-AI, watch it practise, and then race it. Everything runs on your computer; there is no server.
+AI, watch it practise, and then race it. Everything runs in your browser and nothing you do is sent
+anywhere.
 
-![Eight copies of the AI practising on the coast road](docs/practice.jpg)
-
-The public site still shows the older 2D version. Its code is in `src/nd` and `src/ui/nd`.
+![Racing your own AI on the coast road](docs/drive.jpg)
 
 ## Play
 
@@ -19,24 +18,31 @@ npm run dev
 Open the printed local URL, choose a car and a route, and press **Drive**. When you finish,
 press **Teach my AI**.
 
-| Key | Does |
-|---|---|
-| Arrows or WASD | Drive |
-| Space | Handbrake |
-| R | Get back on the road (adds 3 seconds) |
-| T | Let your AI drive, or take the wheel back |
-| Esc | Pause |
+| To | Keys | Phone | Gamepad (Xbox names) |
+|---|---|---|---|
+| Steer | Left and right arrow, or A and D | Buttons on the left | Left stick or directional pad |
+| Accelerate and brake | Up and down arrow, or W and S | Buttons on the right | Right and left trigger |
+| Handbrake | Space | None | A |
+| Get back on the road (adds 3 seconds) | R | In the pause menu | B |
+| Let your AI drive, or take the wheel back | T | Button | Y |
+| Pause | Esc | Button | Menu |
+| Sound on or off | M | In the pause menu | In the pause menu |
+
+A phone has to be held sideways to drive. The other screens work both ways.
 
 Driving help is on at the start. It slows the car for bends and keeps it steady. You can
 switch it off under "How to drive" in the garage or in the pause menu.
 
-- Once your AI can finish a kind of road, you race it. Before that you race a ready-made driver
-  on the coast road, with the crossover in clear weather, and the clock everywhere else.
+- Once your AI can finish a kind of road, you race it. Before that you race a ready-made driver,
+  except on roads with slow cars, where you race the clock.
 - A drive can be taught when it reaches the finish, has at least 1 minute of driving without
   trouble, and the AI did not drive any part of it.
 - Your AIs, your last 10 taught drives for each kind of road and your best times are kept in
-  the browser. "Save or load" in the garage saves an AI to a file, loads one, or takes the
-  ready-made driver. There is a ready-made driver for the coast road only.
+  the browser. "Save or load" in the garage saves an AI to a file or loads one.
+- "AI drivers" shows how far your AI gets on each kind of road, and the four ready-made drivers. You
+  can race one, or copy it and go on teaching the copy.
+- "Inside your AI's brain" shows what the AI reads, what it decides, and the strongest connections in
+  between, while it drives a test road.
 
 ## Cars and routes
 
@@ -51,7 +57,7 @@ Every route is generated from its layout number, so the same number always gives
 You can drive in clear weather, rain (snowfall on the snow pass), fog or at night, with no, some
 or lots of obstacles, or with slow cars. Rain makes the road slippery, but snowfall does not change the grip on snow.
 
-There are five cars: SUV, MPV, jeep, crossover and track car. They differ in grip on tarmac and
+There are five cars: SUV, MPV, off-roader, crossover and track car. They differ in grip on tarmac and
 on loose ground, power, weight, and how easily they fall over. For example, the track car is the
 fastest on the circuit and the slowest on snow.
 
@@ -80,8 +86,12 @@ without driving again.
 
 ## How the AI learns
 
+![The numbers the AI reads on the left, and its steering and pedals on the right](docs/brain.jpg)
+
 The AI sees up to 35 numbers: what its sensors measure, its own movement, and what its car can do.
 It gives back steering and pedals. It never sees the picture on the screen.
+
+![Eight copies of the AI practising on the coast road](docs/practice.jpg)
 
 **There is one AI for each kind of road**, so learning the snow pass does not spoil the coast road.
 A new one starts from what your AI learned last on another road. The game tells you when an AI has
@@ -138,17 +148,37 @@ The hit rate is the share of the slow cars it reached that it drove into, on roa
 Measured on a desktop with a Ryzen 5 5600G and an RTX 3050, with one taught drive: the first
 result came after 8 seconds. A lesson took 19 seconds at 16x and 7 seconds at 64x.
 
-## The ready-made driver
+## The ready-made drivers
 
-`public/drivers` holds the driver and a manifest with its results. To train a new one:
+`public/drivers` holds one driver for each kind of road and a manifest with their results. They were
+trained like your AI, only longer: with one drive of a simulated player for each car in each weather,
+and then in all cars and all weathers. They never met slow cars.
+
+Each driver was tested on 10 roads in clear weather with each car, 50 runs, on roads used nowhere else
+(`npm run check:drivers`). A run without a mistake is one where the car was never put back on the road.
+
+| Driver | Finished | Fewest with one car | Without a mistake |
+|---|---|---|---|
+| Coast road | 50 of 50 | 10 of 10 | 37 |
+| Grand Prix circuit | 50 of 50 | 10 of 10 | 43 |
+| Forest trail | 46 of 50 | 8 of 10, SUV | 6 |
+| Snow pass | 45 of 50 | 9 of 10, all cars | 32 |
+
+A release is decided on 80 other runs over 20 roads, in clear weather, rain or snowfall, fog and at night:
+
+| Driver | Finished | Without a mistake | Median time |
+|---|---|---|---|
+| Coast road | 100% | 50% | 3:33 |
+| Grand Prix circuit | 100% | 68% | 3:24 |
+| Forest trail | 94% | 14% | 4:57 |
+| Snow pass | 100% | 56% | 6:14 |
 
 ```bash
-npm run train:driver -- --seed 1 --lessons 60
+npm run train:driver -- --type snow --seed 1
 ```
 
-It replaces the current driver only if, on 20 roads that are never used for training, it
-finishes more often, or as often and faster. The current one finishes all 20, 8 of them without
-a crash, with a median time of 3:17.
+trains a new one in about 25 minutes. It replaces the current driver only if, on 80 runs over 20 roads
+that are never used for training, it finishes more often, or as often and faster.
 
 ## Develop
 
@@ -159,6 +189,7 @@ npm run test:fast        # without the slow test
 npm run check:world      # drives 20 roads of each kind with each car, and checks the gaps on 200
 npm run check:learning   # the table above, about 7 minutes
 npm run check:learning -- --type snow   # the same idea for circuit, forest or snow
+npm run check:drivers    # the first table under "The ready-made drivers", about 2 minutes
 npm run check:sensors    # shows that radar helps in fog and that slow cars can be learned, about 40 minutes
 npm run build
 ```
@@ -167,11 +198,21 @@ npm run build
 |---|---|
 | `src/core` | Car, roads, obstacles, sensors, network and learning. No browser code |
 | `src/practice` | The web worker that runs practice, so that the game stays smooth |
-| `src/game` | The game loop, races, keyboard, saving |
+| `src/game` | The game loop, races, controls, sound, saving |
 | `src/view` | Three.js drawing |
 | `src/ui` | React screens. The wording is in the `*Model.ts` files, which are tested |
-| `src/nd`, `src/ui/nd` | The 2D version |
+
+Add `?speed` to the address to see the frame rate, the slowest frame and the picture quality while you
+drive. This also works in the finished build.
+
+## Known gaps
+
+- The frame rate was only measured on a desktop with an RTX 3050. A phone and a laptop without a graphics
+  card are still to be tested.
+- Nobody has judged the sounds yet.
+- The ready-made driver often leaves the forest trail: 6 of its 50 test runs were without a mistake.
+- Loading the font needs the internet. Without it the game uses a font of your computer.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). See [CREDITS.md](CREDITS.md) for the font and the libraries.

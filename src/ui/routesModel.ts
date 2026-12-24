@@ -19,8 +19,8 @@ export type RoutesModel = {
 const ABOUT: Record<RouteType, [line: string, facts: string]> = {
   coast: ['Fast bends above the sea, with roadworks to dodge.', '5 km, tarmac, best with the crossover'],
   circuit: ['Kerbs, gravel traps and a full grandstand.', '3 laps of 1.5 km, tarmac, best with the track car'],
-  forest: ['Loose dirt, rocks and fallen logs under the pines.', '3.5 km, dirt, best with the jeep'],
-  snow: ['Icy ruts and very little grip. Brake twice as early.', '4.5 km, snow and ice, best with the jeep']
+  forest: ['Loose dirt, rocks and fallen logs under the pines.', '3.5 km, dirt, best with the off-roader'],
+  snow: ['Icy ruts and very little grip. Brake twice as early.', '4.5 km, snow and ice, best with the off-roader']
 }
 
 /** `student` is the AI for this kind of road. */

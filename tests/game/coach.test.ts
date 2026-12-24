@@ -16,7 +16,7 @@ const driveOn = (type: RouteType) => ({ version: 1, count: 1, route: onType(type
 const drive = { version: 1, count: 1, route: road.route } as Recording
 const blank = createStudent(rng(1), 'coast')
 const taught: Student = afterCopy(blank, blank.latest, { score: 0.4, finished: 0, obstaclesPassed: 0, full: null })
-const empty: Loaded = { students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, problem: 'none' }
+const empty: Loaded = { students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, sound: true, problem: 'none' }
 
 let starts: Start[], stops: number, saved: { students: Student[]; drives: Recording[] }, canSave: boolean
 let studentSaving: 'saved' | 'failed' | 'otherTab'
@@ -138,7 +138,7 @@ it('remembers once that the AI beat the player', () => {
 it('hands out who drives', () => {
   const coach = make({ students: { coast: taught } })
   expect(coach.drivers(road)).toEqual({ mine: taught.best, sensors: DEFAULT_SENSORS, mineCanFinish: false, readyMade: null })
-  coach.setReadyMade({ student: blank, entry: { route: 'coast' } } as ReadyMade)
+  coach.setReadyMades({ coast: { student: blank } as ReadyMade })
   expect(coach.drivers(road).readyMade).toBe(blank)
 })
 
@@ -201,15 +201,15 @@ describe('one AI for each kind of road', () => {
     expect(coach.student()).toBe(snow)
   })
 
-  it('only offers the ready-made driver where it was measured', () => {
-    const coach = make(), { route } = road
-    coach.setReadyMade({ student: blank, entry: { route: 'coast' } } as ReadyMade)
-    expect(coach.drivers({ ...road, route: { ...route, seed: 77, obstacles: 'lots' } }).readyMade).toBe(blank)
-    for (const c of [{ ...road, car: 'suv' as const }, { ...road, route: { ...route, weather: 'fog' as const } }, { ...road, route: { ...route, obstacles: 'traffic' as const } }]) {
-      expect(coach.drivers(c).readyMade).toBeNull()
+  it('races the ready-made driver of the chosen road, but not among slow cars', () => {
+    const coach = make(), { route } = road, icy = createStudent(rng(5), 'snow')
+    coach.setReadyMades({ coast: { student: blank } as ReadyMade, snow: { student: icy } as ReadyMade })
+    for (const c of [road, { ...road, car: 'suv' as const }, { ...road, route: { ...route, seed: 77, weather: 'fog' as const, obstacles: 'lots' as const } }]) {
+      expect(coach.drivers(c).readyMade).toBe(blank)
     }
-    coach.select('snow')
-    expect(coach.drivers(onType('snow')).readyMade).toBeNull()
+    expect(coach.drivers({ ...road, route: { ...route, obstacles: 'traffic' } }).readyMade).toBeNull()
+    expect(coach.drivers(onType('snow')).readyMade).toBe(icy)
+    expect(coach.drivers(onType('forest')).readyMade).toBeNull()
   })
 })
 

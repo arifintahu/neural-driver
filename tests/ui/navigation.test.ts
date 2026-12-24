@@ -27,3 +27,11 @@ it('#sensors opens the sensor screen', () => {
   expect(answerTo('#sensors', 'start')).toBe('show')
   expect(answerTo('#sensors', 'driving')).toBe('pause')
 })
+
+it('#drivers opens the AI drivers', () => {
+  expect(pageOf('#drivers')).toBe('drivers')
+})
+
+it('#brain opens the brain', () => {
+  expect(pageOf('#brain')).toBe('brain')
+})

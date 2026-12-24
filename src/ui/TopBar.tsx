@@ -1,7 +1,9 @@
-/** The sensors are opened from the other two, so they are not in the bar. */
-export type Page = 'garage' | 'routes' | 'sensors'
+import { SoundButton } from './SoundSwitch'
 
-const PAGES: [Page, string][] = [['garage', 'Garage'], ['routes', 'Routes']]
+/** The last two are opened from the other pages, so they are not in the bar. */
+export type Page = 'garage' | 'routes' | 'drivers' | 'sensors' | 'brain'
+
+const PAGES: [Page, string][] = [['garage', 'Garage'], ['routes', 'Routes'], ['drivers', 'AI drivers']]
 
 export function TopBar({ page }: { page: Page }) {
   return (
@@ -9,6 +11,7 @@ export function TopBar({ page }: { page: Page }) {
       <span className="brand"><WheelIcon size={30} /> Neural Driver</span>
       <nav aria-label="Main">
         {PAGES.map(([id, name]) => <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>{name}</a>)}
+        <SoundButton />
       </nav>
     </header>
   )

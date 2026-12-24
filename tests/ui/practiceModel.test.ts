@@ -3,7 +3,7 @@ import type { Exam } from '../../src/core/exam'
 import { rng } from '../../src/core/math'
 import { createStudent, type Student } from '../../src/core/student'
 import type { Setup } from '../../src/core/practice'
-import { practiceModel as modelFor, setupLine, stoppedLine, type PracticeStage } from '../../src/ui/practiceModel'
+import { practiceModel as modelFor, seesWith, setupLine, stoppedLine, type PracticeStage } from '../../src/ui/practiceModel'
 import { DEFAULT_SENSORS } from '../../src/core/sensors'
 
 const setup: Setup = { type: 'coast', weather: 'clear', obstacles: 'some', car: 'crossover', sensors: DEFAULT_SENSORS }
@@ -94,7 +94,7 @@ it('describes the setup', () => {
     .toBe('Grand Prix circuit, track car, night, no obstacles')
   expect(setupLine({ car: 'suv', route: { ...road, type: 'snow', weather: 'rain', obstacles: 'lots' } }))
     .toBe('Snow pass, SUV, snowfall, lots of obstacles')
-  expect(setupLine({ car: 'jeep', route: { ...road, type: 'forest', weather: 'rain' } })).toBe('Forest trail, jeep, rain, some obstacles')
+  expect(setupLine({ car: 'jeep', route: { ...road, type: 'forest', weather: 'rain' } })).toBe('Forest trail, off-roader, rain, some obstacles')
 })
 
 it('uses no research words', () => {
@@ -102,4 +102,11 @@ it('uses no research words', () => {
     practiceModel(at(0.3, 0.9), 'learning'), practiceModel(at(0.3), 'testing'), practiceModel(blank, 'copying')
   ])
   expect(text).not.toMatch(/PPO|policy|reward|epoch|weights|gradient|neural net/i)
+})
+
+it('names the sensors it practises with', () => {
+  const none = { lidar: false, camera: false, radar: false, close: false }
+  expect(seesWith(DEFAULT_SENSORS)).toBe('It sees with lidar, camera and radar.')
+  expect(seesWith({ ...none, close: true })).toBe('It sees with close range.')
+  expect(seesWith(none)).toBe('All its sensors are off.')
 })
