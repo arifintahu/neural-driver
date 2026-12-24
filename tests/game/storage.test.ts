@@ -34,19 +34,20 @@ async function write(store: string, value: unknown, key?: string) {
 }
 
 it('has nothing to load the first time', async () => {
-  expect(await (await openStorage(factory)).load()).toEqual({ students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, problem: 'none' })
+  expect(await (await openStorage(factory)).load()).toEqual({ students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, sound: true, problem: 'none' })
 })
 
-it('a reload keeps the AI, drives, best times and help', async () => {
+it('a reload keeps the AI, drives, best times, help and sound', async () => {
   const before = await openStorage(factory)
   expect(await before.saveStudent(student)).toBe('saved')
   expect(await before.addDrive(drive(1))).toBe(true)
   expect(await before.saveBest({ [on(3)]: [10, 20, 30, 40] })).toBe(true)
   expect(await before.saveHelp(false)).toBe(true)
+  expect(await before.saveSound(false)).toBe(true)
   expect(await before.saveChoice(choice)).toBe(true)
   expect(await (await openStorage(factory)).load())
     .toEqual({
-      students: { coast: student }, lastTrained: null, drives: [drive(1)], best: { [on(3)]: [10, 20, 30, 40] }, choice, help: false, problem: 'none'
+      students: { coast: student }, lastTrained: null, drives: [drive(1)], best: { [on(3)]: [10, 20, 30, 40] }, choice, help: false, sound: false, problem: 'none'
     })
 })
 

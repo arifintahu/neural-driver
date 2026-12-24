@@ -8,6 +8,7 @@ import { DEFAULT_SENSORS, type Sensors } from '../../src/core/sensors'
 import { createStudent, type Student } from '../../src/core/student'
 import type { Choice } from '../../src/game/choice'
 import { createGame, type Game } from '../../src/game/game'
+import { asContext, fakeAudio } from './fakeAudio'
 
 const drawing = vi.hoisted(() => ({ stages: 0, worlds: 0, freed: 0, models: 0, disposed: 0, colours: [] as string[], view: '' }))
 vi.mock('../../src/view/stage', () => ({
@@ -40,6 +41,7 @@ vi.mock('../../src/view/carModel', async original => ({
 
 const road: Choice = { car: 'crossover', route: { type: 'coast', seed: 3, weather: 'clear', obstacles: 'none' }, sensors: DEFAULT_SENSORS }
 let win: EventTarget, page: EventTarget & { hidden: boolean }, canvas: EventTarget, game: Game
+let audio: ReturnType<typeof fakeAudio>
 let next: ((now: number) => void) | null, now: number
 
 const frame = (ms = 20) => {
@@ -61,6 +63,8 @@ beforeEach(() => {
   vi.stubGlobal('document', page)
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('requestAnimationFrame', (fn: (now: number) => void) => { next = fn; return 1 })
+  audio = fakeAudio()
+  vi.stubGlobal('AudioContext', function () { return asContext(audio) })
   vi.stubGlobal('cancelAnimationFrame', () => { next = null })
   game = createGame(canvas as HTMLCanvasElement, road)
   frame()
@@ -304,4 +308,25 @@ it('puts the car back from the pause menu and drives on', () => {
   // Only from the menu.
   game.putBack()
   expect(game.drive().events).toHaveLength(1)
+})
+
+it('pausing and hiding the tab silence the car', () => {
+  expect(audio.state).toBe('running')
+  game.pause()
+  expect(audio.state).toBe('suspended')
+  game.resume()
+  frame()
+  expect(audio.resume).toHaveBeenCalled()
+  audio.state = 'running'
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(audio.state).toBe('suspended')
+})
+
+it('M turns the sound off and on while driving', () => {
+  expect(game.sound()).toBe(true)
+  press('KeyM')
+  expect(game.sound()).toBe(false)
+  press('KeyM')
+  expect(game.sound()).toBe(true)
 })

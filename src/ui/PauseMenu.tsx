@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from 'react'
 import { HelpSwitch } from './HelpSwitch'
+import { SoundSwitch } from './SoundSwitch'
 
 type Props = {
   help: boolean
@@ -26,7 +27,10 @@ export function PauseMenu({ help, onHelp, upright, onResume, onPutBack, onRestar
           <button type="button" className="button" onClick={onChangeRoute}>Change route</button>
           <button type="button" className="button" onClick={onLeave}>Leave</button>
         </div>
-        <HelpSwitch on={help} onChange={onHelp} />
+        <div className="switches">
+          <HelpSwitch on={help} onChange={onHelp} />
+          <SoundSwitch />
+        </div>
       </div>
     </div>
   )

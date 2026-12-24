@@ -23,6 +23,8 @@ import { createControls, type Used } from './controls'
 import { createClock } from './loop'
 import { createMatch, type Driver, type Match } from './match'
 import { createPracticeMotion, type PracticeMotion } from './practiceMotion'
+import { createSound } from './sound'
+import { crashVolume, soundOf } from './soundModel'
 import type { Touch } from './touch'
 
 export type GamePhase = 'start' | 'driving' | 'paused' | 'finished' | 'practice' | 'graphicsLost'
@@ -76,6 +78,8 @@ export type Game = {
   restart(): void
   leave(): void
   setHelp(on: boolean): void
+  sound(): boolean
+  setSound(on: boolean): void
   /** Called on every change of phase or road, and 10 times a second while driving or practising. */
   subscribe(fn: () => void): () => void
   dispose(): void
@@ -84,6 +88,8 @@ export type Game = {
 /** Yellow is always the player and blue always the AI. The paint is a bit darker, because daylight brightens it. */
 const YOUR_COLOUR = '#f7a900', AI_COLOUR = '#0a5bd3'
 const NOTIFY_EVERY = 0.1
+/** What browsers count as the player doing something. */
+const WAKES = ['keydown', 'pointerup', 'click']
 const UP = new THREE.Vector3(0, 1, 0)
 const sameRoad = (a: RouteSpec, b: RouteSpec) =>
   a.type === b.type && a.seed === b.seed && a.weather === b.weather && a.obstacles === b.obstacles
@@ -103,13 +109,13 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   /** Built when practice is first shown. */
   let practiceModels: CarModel[] = []
   let frameId = 0, lastFrame = 0, sinceNotify = 0
-  let visible = true, turning = 0
+  let visible = true, turning = 0, soundOn = true
   let viewId: RoadView = 'road', fromAbove: Sensors | null = null
   /** The picture is out of date, although no time is passing. */
   let stale = true
 
   const phone = window.matchMedia('(pointer: coarse)').matches
-  const controls = createControls(window, () => navigator.getGamepads?.() ?? [], phone), clock = createClock(), chase = createChase()
+  const controls = createControls(window, () => navigator.getGamepads?.() ?? [], phone), clock = createClock(), chase = createChase(), sound = createSound()
   const picker = createQualityPicker(quality), listeners = new Set<() => void>()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const carAt = new THREE.Vector3()
@@ -123,6 +129,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
     stale = true
     clock.reset()
     controls.releaseAll()
+    if (phase !== 'driving') sound.update(null)
     notify()
   }
 
@@ -286,13 +293,15 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
 
     const { steps, alpha } = clock.advance(elapsed)
     for (let k = 0; k < steps; k++) {
-      const event = match.step(controls.raw())
+      const speed = Math.hypot(drive.car.u, drive.car.v), event = match.step(controls.raw())
       if (match.over()) return enter('finished')
       if (!event) continue
+      if (event.kind === 'crash') sound.crash(crashVolume(speed))
       chase.snap()
       notify()
     }
     draw(alpha, Math.min(elapsed, 0.1))
+    sound.update(soundOf(drive))
 
     const better = picker.frame(elapsed)
     if (better) setQuality(better)
@@ -384,6 +393,12 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       help = drive.help = on
       notify()
     },
+    sound: () => soundOn,
+    setSound(on) {
+      soundOn = on
+      sound.setMuted(!on)
+      notify()
+    },
     subscribe(fn) {
       listeners.add(fn)
       return () => { listeners.delete(fn) }
@@ -392,6 +407,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
       cancelAnimationFrame(frameId)
       listeners.clear()
       controls.dispose()
+      sound.dispose()
+      WAKES.forEach(type => window.removeEventListener(type, sound.wake))
       resizer.disconnect()
       window.removeEventListener('blur', game.pause)
       document.removeEventListener('visibilitychange', onVisibility)
@@ -417,6 +434,8 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   }
 
   createView()
+  WAKES.forEach(type => window.addEventListener(type, sound.wake))
+  sound.update(null)
   const resizer = new ResizeObserver(resize)
   resizer.observe(canvas)
   window.addEventListener('blur', game.pause)
@@ -427,6 +446,7 @@ export function createGame(canvas: HTMLCanvasElement, first: Choice): Game {
   controls.onPress(key => {
     if (key === 'pause') phase === 'driving' ? game.pause() : game.resume()
     else if (key === 'swap') game.swap()
+    else if (key === 'mute') { if (phase === 'driving') game.setSound(!soundOn) }
     else if (phase === 'driving') putBack()
   })
   frameId = requestAnimationFrame(now => {

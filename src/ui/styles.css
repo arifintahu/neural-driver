@@ -47,7 +47,8 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 .brand svg { color: var(--you); }
 .top-bar nav { display: flex; gap: 4px; }
 .top-bar a { display: flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 8px; color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.top-bar a:hover { background: #26343f; }
+.top-bar a:hover, .sound:hover { background: #26343f; }
+.sound { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 8px; background: none; }
 .top-bar a[aria-current] { background: #fff; color: var(--ink); }
 .top-bar :focus-visible { outline-color: var(--you); box-shadow: none; }
 
@@ -254,6 +255,7 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 .veil.solid { background: var(--mist); }
 .dialog { display: grid; gap: 24px; width: min(460px, 100%); }
 .dialog h1 { font-size: 40px; }
+.switches { display: grid; gap: 12px; }
 
 /* Driving */
 .hud { position: fixed; inset: 32px; pointer-events: none; }
@@ -359,7 +361,8 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
 }
 
 @media (max-width: 760px) {
-  .top-bar { padding: 0 16px; }
+  .top-bar { padding: 0 8px 0 16px; }
+  .top-bar nav { gap: 0; }
   .brand { font-size: 0; }
   .garage main { grid-template: none / 1fr; padding: 16px; }
   /* Room to see the car. */
@@ -379,7 +382,7 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .brain-foot figure { width: 100%; }
   .ready-made li { padding-left: 0; }
   .ready-made img { position: static; display: block; width: 100%; height: 130px; }
-  .top-bar a { padding: 0 12px; }
+  .top-bar a { padding: 0 8px; }
   .ai-strip { flex-wrap: wrap; }
   .ai-strip p { flex-basis: 100%; }
   .actions.wide { grid-template-columns: 1fr; }
@@ -422,6 +425,7 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .veil { padding: 10px; }
   .dialog { grid-template-columns: 1fr; gap: 14px; width: min(620px, 100%); }
   .dialog h1 { font-size: 28px; }
+  .switches { grid-template-columns: 1fr auto; }
   .dialog .actions { grid-template-columns: 1fr 1fr; }
   .dialog .button { min-height: 52px; }
 }

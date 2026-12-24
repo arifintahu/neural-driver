@@ -16,7 +16,7 @@ const driveOn = (type: RouteType) => ({ version: 1, count: 1, route: onType(type
 const drive = { version: 1, count: 1, route: road.route } as Recording
 const blank = createStudent(rng(1), 'coast')
 const taught: Student = afterCopy(blank, blank.latest, { score: 0.4, finished: 0, obstaclesPassed: 0, full: null })
-const empty: Loaded = { students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, problem: 'none' }
+const empty: Loaded = { students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, sound: true, problem: 'none' }
 
 let starts: Start[], stops: number, saved: { students: Student[]; drives: Recording[] }, canSave: boolean
 let studentSaving: 'saved' | 'failed' | 'otherTab'

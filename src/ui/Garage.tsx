@@ -14,6 +14,7 @@ const CONTROLS: Record<Used, [control: string, does: string][]> = {
     ['Space', 'Handbrake'],
     ['R', 'Get back on the road'],
     ['T', 'Swap with your AI'],
+    ['M', 'Sound on or off'],
     ['Esc', 'Pause']
   ],
   touch: [

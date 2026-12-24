@@ -17,6 +17,7 @@ export type Loaded = {
   best: BestTimes
   choice: Choice | null
   help: boolean
+  sound: boolean
   problem: 'none' | 'unavailable' | 'damaged' | 'otherTab'
 }
 /** `otherTab`: another tab has saved a newer AI, so this one was not saved. */
@@ -29,13 +30,14 @@ export type Storage = {
   addDrive(r: Recording): Promise<boolean>
   saveBest(best: BestTimes): Promise<boolean>
   saveHelp(on: boolean): Promise<boolean>
+  saveSound(on: boolean): Promise<boolean>
   saveChoice(c: Choice): Promise<boolean>
 }
 
 /** For each kind of road. */
 export const KEPT_DRIVES = 10
 const LONGEST_WAIT = 1000
-const EMPTY = { students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true }
+const EMPTY = { students: {}, lastTrained: null, drives: [], best: {}, choice: null, help: true, sound: true }
 
 export async function openStorage(factory: IDBFactory | undefined = globalThis.indexedDB): Promise<Storage> {
   const db = await open(factory).catch(() => null)
@@ -61,10 +63,10 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
     async load() {
       try {
         // The number comes first: if another tab saves in between, this tab notices when it saves.
-        const [revision, old, saved, lastTrained, best, choice, help, drives] = await Promise.all([
+        const [revision, old, saved, lastTrained, best, choice, help, sound, drives] = await Promise.all([
           // Before there were other kinds of road, the coast AI was saved as `student`.
           get('revision'), get('student'), Promise.all(ROUTE_TYPES.map(type => get(`student:${type}`))),
-          ...['lastTrained', 'best', 'choice', 'help'].map(key => get(key).catch(() => null)),
+          ...['lastTrained', 'best', 'choice', 'help', 'sound'].map(key => get(key).catch(() => null)),
           run<unknown[]>('drives', 'readonly', s => s.getAll()).catch(() => [])
         ])
         seen = Number(revision ?? 0)
@@ -83,6 +85,7 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
           best: bestTimes(best),
           choice: readChoice(choice),
           help: help !== false,
+          sound: sound !== false,
           problem: damaged ? 'damaged' : 'none'
         }
       } catch {
@@ -116,6 +119,7 @@ export async function openStorage(factory: IDBFactory | undefined = globalThis.i
       stored.onsuccess = () => { s.put(faster(bestTimes(stored.result), best), 'best') }
     })),
     saveHelp: on => put('help', on),
+    saveSound: on => put('sound', on),
     saveChoice: c => put('choice', c),
     addDrive: r => saved(run('drives', 'readwrite', s => {
       s.add(r)

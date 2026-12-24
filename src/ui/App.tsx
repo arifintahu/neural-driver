@@ -21,6 +21,7 @@ import { Practice } from './Practice'
 import { Results } from './Results'
 import { Routes } from './Routes'
 import { SensorScreen } from './SensorScreen'
+import { SoundSetting } from './SoundSwitch'
 import type { Page } from './TopBar'
 
 const newSeed = () => 1000 + Math.floor(Math.random() * 9000)
@@ -87,6 +88,8 @@ export function App() {
       const g = game, coach = createCoach({ loaded, storage, client })
       const bestDrives = createBestDrives(loaded.best, best => { void storage.saveBest(best) })
       g.setHelp(loaded.help)
+      g.setSound(loaded.sound)
+      let sound = loaded.sound
 
       let last: Drivers | null = null
       coach.subscribe(() => {
@@ -104,6 +107,7 @@ export function App() {
           if (g.rival() === 'mine' && ghost?.status === 'finished' && totalTime(ghost) < totalTime(drive)) coach.lostRace()
         }
         if (phase !== 'practice' && phase !== 'graphicsLost') coach.stop()
+        if (g.sound() !== sound) void storage.saveSound(sound = g.sound())
         refresh()
       })
       setChoice(first)
@@ -115,7 +119,11 @@ export function App() {
   return (
     <>
       <canvas ref={canvas} className="world" aria-hidden="true" />
-      {failed ? <NoGraphics lost={false} /> : parts && (building ? <Building /> : screen(parts))}
+      {failed ? <NoGraphics lost={false} /> : parts && (
+        <SoundSetting.Provider value={{ on: parts.game.sound(), onChange: parts.game.setSound }}>
+          {building ? <Building /> : screen(parts)}
+        </SoundSetting.Provider>
+      )}
     </>
   )
 

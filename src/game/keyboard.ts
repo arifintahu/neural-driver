@@ -1,6 +1,6 @@
 import type { RawInput } from '../core/controls'
 
-export type Press = 'reset' | 'pause' | 'swap'
+export type Press = 'reset' | 'pause' | 'swap' | 'mute'
 export type Keyboard = {
   raw(): RawInput
   onPress(fn: (key: Press) => void): void
@@ -15,7 +15,7 @@ const HELD: Record<string, Exclude<keyof RawInput, 'stick'>> = {
   ArrowDown: 'down', KeyS: 'down',
   Space: 'handbrake'
 }
-const PRESSED: Record<string, Press> = { KeyR: 'reset', Escape: 'pause', KeyT: 'swap' }
+const PRESSED: Record<string, Press> = { KeyR: 'reset', Escape: 'pause', KeyT: 'swap', KeyM: 'mute' }
 
 export function createKeyboard(target: EventTarget): Keyboard {
   const down = new Set<string>()

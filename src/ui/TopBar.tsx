@@ -1,3 +1,5 @@
+import { SoundButton } from './SoundSwitch'
+
 /** The last two are opened from the other pages, so they are not in the bar. */
 export type Page = 'garage' | 'routes' | 'drivers' | 'sensors' | 'brain'
 
@@ -9,6 +11,7 @@ export function TopBar({ page }: { page: Page }) {
       <span className="brand"><WheelIcon size={30} /> Neural Driver</span>
       <nav aria-label="Main">
         {PAGES.map(([id, name]) => <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>{name}</a>)}
+        <SoundButton />
       </nav>
     </header>
   )
