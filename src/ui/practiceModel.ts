@@ -1,4 +1,5 @@
 import type { Setup } from '../core/practice'
+import { SENSOR_IDS, type Sensors } from '../core/sensors'
 import { canFinish, hasTried, type Milestone, type Student } from '../core/student'
 import type { Choice } from '../game/choice'
 import type { FromWorker } from '../practice/messages'
@@ -74,6 +75,13 @@ function learnedFrom(s: Student): string {
 export const stoppedLine = (s: Student) => s.lessons === 0
   ? 'Practice stopped before the first lesson was over.'
   : `Practice stopped. Your AI keeps what it learned up to lesson ${s.lessons}.`
+
+export function seesWith(on: Sensors): string {
+  const names = SENSOR_IDS.filter(id => on[id]).map(id => id === 'close' ? 'close range' : id)
+  if (names.length === 0) return 'All its sensors are off.'
+  const last = names.pop()
+  return `It sees with ${names.length > 0 ? `${names.join(', ')} and ` : ''}${last}.`
+}
 
 export function setupLine({ car, route: { type, weather, obstacles } }: Omit<Choice, 'sensors'>): string {
   const sky = weather === 'clear' ? 'clear weather' : weatherName(type, weather).toLowerCase()

@@ -1,5 +1,5 @@
-/** The sensors are opened from the other pages, so they are not in the bar. */
-export type Page = 'garage' | 'routes' | 'drivers' | 'sensors'
+/** The last two are opened from the other pages, so they are not in the bar. */
+export type Page = 'garage' | 'routes' | 'drivers' | 'sensors' | 'brain'
 
 const PAGES: [Page, string][] = [['garage', 'Garage'], ['routes', 'Routes'], ['drivers', 'AI drivers']]
 

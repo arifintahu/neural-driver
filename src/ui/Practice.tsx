@@ -4,7 +4,7 @@ import { setupOf } from '../game/choice'
 import type { Coach } from '../game/coach'
 import type { Game } from '../game/game'
 import type { Speed } from '../practice/messages'
-import { practiceModel, setupLine, stoppedLine, type PracticeModel } from './practiceModel'
+import { practiceModel, seesWith, setupLine, stoppedLine, type PracticeModel } from './practiceModel'
 import { Problem } from './Problem'
 import { RouteMap } from './RouteMap'
 
@@ -35,7 +35,7 @@ export function Practice({ game, coach, onWatch, onDrive, onRetry, onChangeRoute
         {model.learned.length > 0
           ? <ul>{model.learned.map(({ when, what }) => <li key={what}><span>{when}</span>{what}</li>)}</ul>
           : <p>Nothing yet. Your AI is on its first lesson.</p>}
-        <p className="setup">{setupLine(game.choice())}</p>
+        <p className="setup">{setupLine(game.choice())}. {seesWith(game.choice().sensors)}</p>
       </section>
 
       <RouteMap
@@ -68,7 +68,7 @@ export function Practice({ game, coach, onWatch, onDrive, onRetry, onChangeRoute
   )
 }
 
-function Bars({ model: { bars, barsText } }: { model: PracticeModel }) {
+export function Bars({ model: { bars, barsText } }: { model: Pick<PracticeModel, 'bars' | 'barsText'> }) {
   const last = bars.length - 1
   return (
     <figure role="img" aria-label={barsText}>

@@ -2,8 +2,8 @@ import { expect, it } from 'vitest'
 import { CROSSOVER } from '../../src/core/cars'
 import { createDrive, stepDrive } from '../../src/core/drive'
 import { rng } from '../../src/core/math'
-import { createNets, createPilot, isUsable, loadWeights, toAction, toInput, weightsOf } from '../../src/core/pilot'
-import { DEFAULT_SENSORS } from '../../src/core/sensors'
+import { createLayers, createNets, createPilot, isUsable, loadWeights, toAction, toInput, weightsOf } from '../../src/core/pilot'
+import { DEFAULT_SENSORS, maskInputs, readInputs } from '../../src/core/sensors'
 
 const make = (help = false) =>
   createDrive({ type: 'coast', seed: 1, weather: 'clear', obstacles: 'none' }, CROSSOVER, help)
@@ -64,4 +64,15 @@ it('does not react to a sensor that is off', () => {
   d.car.h += 0.3
   expect(all(d)).not.toEqual(before[0])
   expect(blind(d)).toEqual(before[1])
+})
+
+it('shows what every layer gives, and the last one is what the pilot does', () => {
+  const w = weightsOf(createNets(rng(3))), before = structuredClone(w), layers = createLayers(w), pilot = createPilot(w, DEFAULT_SENSORS), d = make()
+  for (let k = 0; k < 100; k++) {
+    const [first, second, last] = layers(maskInputs(readInputs(d), DEFAULT_SENSORS)), input = pilot(d)
+    expect([first.length, second.length, last.length]).toEqual([24, 16, 2])
+    expect(toInput(last[0], last[1], d.car.u)).toEqual(input)
+    stepDrive(d, input)
+  }
+  expect(w).toEqual(before)
 })

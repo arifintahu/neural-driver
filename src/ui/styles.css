@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 label { position: relative; cursor: pointer; touch-action: manipulation; }
 
-.garage, .routes, .drivers, .sensors { position: fixed; inset: 0; overflow: auto; display: grid; grid-template-rows: auto 1fr; }
+.garage, .routes, .drivers, .brain, .sensors { position: fixed; inset: 0; overflow: auto; display: grid; grid-template-rows: auto 1fr; }
 /* Haze behind the name, so it stays readable in front of trees and at night. */
 .garage { background: radial-gradient(56vw 300px at 14vw 130px, rgb(230 236 240 / 0.94) 45%, transparent); }
 .garage.night { background: none; }
@@ -135,6 +135,32 @@ label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; 
 .ready-made .version { color: var(--ai); font-weight: 700; }
 .ready-made .actions { grid-area: 1 / 2 / span 4 / auto; align-self: center; min-width: 170px; }
 .ready-made .actions[role='group'] { grid-area: auto / 1 / auto / -1; margin-top: 8px; }
+
+/* Brain */
+.brain { background: var(--ink); color: #fff; }
+.brain main { display: grid; grid-template-rows: auto minmax(460px, 1fr) auto; gap: 24px; padding: 28px 40px 36px; }
+.brain :focus-visible { outline-color: var(--you); box-shadow: none; }
+.brain .button { color: var(--ink); }
+.brain h1 { font-size: 40px; }
+.brain h1:focus { outline: none; }
+.brain header p { max-width: 760px; margin-top: 8px; }
+.brain .top-bar { border-bottom: 2px solid #33424f; }
+.brain-net { display: grid; grid-template-columns: 250px minmax(0, 1fr) 210px; gap: 16px; min-height: 0; }
+.brain-net ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.brain-net li { display: grid; align-content: center; min-height: 0; text-align: right; line-height: 1.2; }
+.brain-net li small { display: block; font-size: 16px; font-weight: 600; }
+.brain-net li.off { color: #a9b6c0; }
+.brain-canvas { position: relative; min-width: 0; }
+.brain-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.brain-does { display: grid; grid-template-rows: 1fr 1fr; }
+.brain-does div { display: grid; align-content: center; gap: 10px; }
+.brain-does strong { font-size: 22px; }
+.meter { position: relative; height: 14px; border-radius: 7px; background: linear-gradient(#fff, #fff) center / 2px 100% no-repeat #33424f; overflow: hidden; }
+.meter i { position: absolute; top: 0; bottom: 0; background: #6ea8ff; }
+.brain-foot { display: flex; align-items: center; gap: 32px; }
+.brain-foot p { min-width: 260px; font-variant-numeric: tabular-nums; }
+.brain-foot figure { width: 420px; margin: 0 0 0 auto; }
+.brain-foot .bars { height: 64px; }
 
 /* Sensors */
 .sensors main { display: grid; grid-template-columns: 440px 300px; justify-content: space-between; gap: 24px; padding: 32px 40px 40px; }
@@ -323,6 +349,14 @@ kbd { margin-left: 8px; padding: 2px 9px; border: 2px solid; border-radius: 6px;
   .road-card { left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 10px 12px; font-size: 16px; }
   .choices { flex-wrap: wrap; }
   .sensors main { grid-template-columns: 1fr; padding: 16px; }
+  .brain main { grid-template-rows: auto; padding: 16px; }
+  .brain h1 { font-size: 32px; }
+  .brain-net { grid-template-columns: 104px minmax(0, 1fr); }
+  .brain-net li small { display: none; }
+  .brain-net > * { min-height: 520px; }
+  .brain-net .brain-does { grid-column: span 2; grid-template: auto / 1fr 1fr; gap: 16px; min-height: 0; }
+  .brain-foot { flex-direction: column; align-items: stretch; gap: 16px; }
+  .brain-foot figure { width: 100%; }
   .ready-made li { padding-left: 0; }
   .ready-made img { position: static; display: block; width: 100%; height: 130px; }
   .top-bar a { padding: 0 12px; }

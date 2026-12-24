@@ -36,6 +36,7 @@ export function Drivers({ coach, type, onRace, onPractise }: Props) {
               <button type="button" className="button small" onClick={onPractise}>Practise the {roadInText(type)}</button>
             )}
             <a className="button small" href="#sensors">Sensors</a>
+            <a className="button small" href="#brain">Look inside its brain</a>
           </div>
         </section>
 

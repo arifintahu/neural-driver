@@ -66,3 +66,14 @@ export function createPilot(w: Weights, sensors: Sensors): (d: Drive) => Input {
     return toInput(mean[0], mean[1], d.car.u)
   }
 }
+
+/** What each layer of the network gives, for looking inside it. The last one is what the pilot does. */
+export function createLayers(w: Weights): (inputs: Float32Array) => Float32Array[] {
+  const nets = createNets(() => 0.5), mean = new Float32Array(ACT_DIM)
+  loadWeights(nets, w)
+  return inputs => {
+    policyMean(nets.policy, inputs, mean)
+    const [first, second] = nets.policy.layers
+    return [first.y, second.y, mean].map(l => Float32Array.from(l))
+  }
+}

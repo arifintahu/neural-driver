@@ -9,6 +9,7 @@ import { loadReadyMades } from '../game/readyMade'
 import { openStorage, type Storage } from '../game/storage'
 import { createPracticeClient } from '../practice/client'
 import { createBestDrives } from './bestDrives'
+import { Brain } from './Brain'
 import { Drivers as DriversScreen } from './Drivers'
 import { raceChoice } from './driversModel'
 import { Garage } from './Garage'
@@ -171,6 +172,11 @@ export function App() {
               onPractise={coach.canPractise() ? practise : null}
             />
           )
+        }
+        if (page === 'brain') {
+          // The AI for the chosen road, or the one that has learned something.
+          const student = coach.student().bestExam ? coach.student() : coach.latest() ?? coach.student()
+          return <Brain key={student.route} student={student} choice={choice} />
         }
         if (page === 'drivers') {
           return (

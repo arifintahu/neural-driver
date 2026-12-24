@@ -32,6 +32,7 @@ export function AiCard({ coach, line }: Props) {
         <button type="button" className="button small" ref={more} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Back' : 'Save or load'}</button>
       )}
       {!open && <a className="button small" href="#sensors">Change its sensors</a>}
+      {!open && <a className="button small" href="#brain">Look inside its brain</a>}
       {open && !next && (
         <div className="actions">
           <button type="button" className="button small" onClick={() => saveToFile(coach.student())}>Save the {roadInText(coach.student().route)} AI</button>
