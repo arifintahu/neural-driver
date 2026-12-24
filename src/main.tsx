@@ -1,5 +1,7 @@
+/// <reference types="vite/client" />
 import { createRoot } from 'react-dom/client'
-import { NeuralDriver } from './ui/nd/NeuralDriver'
+import { App } from './ui/App'
+import './ui/styles.css'
 
 const rootEl = document.getElementById('root') as HTMLElement
-createRoot(rootEl).render(<NeuralDriver />)
+createRoot(rootEl).render(<App />)

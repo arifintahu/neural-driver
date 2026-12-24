@@ -1,0 +1,52 @@
+[
+  {
+    "route": "coast",
+    "version": 3,
+    "date": "2026-12-24",
+    "file": "coast.json",
+    "finishRate": 1,
+    "cleanRate": 0.5,
+    "medianTime": 213.4,
+    "previous": {
+      "version": 2,
+      "finishRate": 0.8875,
+      "cleanRate": 0.0875,
+      "medianTime": 215.7
+    }
+  },
+  {
+    "route": "circuit",
+    "version": 1,
+    "date": "2026-12-24",
+    "file": "circuit.json",
+    "finishRate": 1,
+    "cleanRate": 0.675,
+    "medianTime": 203.7,
+    "previous": null
+  },
+  {
+    "route": "forest",
+    "version": 1,
+    "date": "2026-12-24",
+    "file": "forest.json",
+    "finishRate": 0.9375,
+    "cleanRate": 0.1375,
+    "medianTime": 297.4,
+    "previous": null
+  },
+  {
+    "route": "snow",
+    "version": 2,
+    "date": "2026-12-24",
+    "file": "snow.json",
+    "finishRate": 1,
+    "cleanRate": 0.5625,
+    "medianTime": 374.4,
+    "previous": {
+      "version": 1,
+      "finishRate": 0.975,
+      "cleanRate": 0.1625,
+      "medianTime": 345.6
+    }
+  }
+]

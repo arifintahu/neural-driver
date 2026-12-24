@@ -11,25 +11,31 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:fast": "vitest run --exclude \"**/learning.test.ts\"",
+    "check:world": "vite-node scripts/check-world.ts",
+    "check:learning": "vite-node scripts/check-learning.ts",
+    "check:sensors": "vite-node scripts/check-sensors.ts",
+    "check:drivers": "vite-node scripts/check-drivers.ts",
+    "train:driver": "vite-node scripts/train-driver.ts --",
     "test:watch": "vitest --exclude \"**/learning.test.ts\""
   },
   "dependencies": {
-    "@emotion/react": "^11.13.3",
-    "@emotion/styled": "^11.13.0",
-    "@mui/icons-material": "^6.5.0",
-    "@mui/material": "^6.1.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "recharts": "^2.12.7"
+    "three": "^0.188.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^5.6.3",
     "vite": "^5.4.8",
+    "vite-node": "^2.1.9",
     "vitest": "^2.1.9"
   }
 }

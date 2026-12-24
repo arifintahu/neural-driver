@@ -1,254 +1,265 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { AppBar, Toolbar, Typography, Button, Box, Grid, Paper, Select, MenuItem, FormControl, InputLabel, TextField, Card, CardContent, Snackbar, Alert, Accordion, AccordionSummary, AccordionDetails, Stack } from '@mui/material'
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts'
-import { Simulation } from '../sim/Simulation'
-import { TimeTrialScenario } from '../scenarios/timeTrial'
-import { ObstaclesScenario } from '../scenarios/obstacles'
-import { MultiCarScenario } from '../scenarios/multiCar'
-import { NNEditorReact } from './NNEditorReact'
-import { TrainingControlsReact } from './TrainingControlsReact'
-import { exportTrack, importTrack } from '../io/trackIO'
-import { SensorsPanelReact } from './SensorsPanelReact'
-import { ScenarioParamsReact } from './ScenarioParamsReact'
-import { PresetsPanelReact } from './PresetsPanelReact'
-import { ControlsPanelReact } from './ControlsPanelReact'
-import { StatusBarReact } from './StatusBarReact'
-import { emitNotify } from './Notify'
+import { useEffect, useReducer, useRef, useState } from 'react'
+import type { CarId } from '../core/cars'
+import { totalTime, type Drive } from '../core/drive'
+import type { RouteSpec } from '../core/route'
+import { bestKey, FIRST_CHOICE, withRoute, type Choice } from '../game/choice'
+import { createCoach, type Coach } from '../game/coach'
+import { createGame, type Drivers, type Game } from '../game/game'
+import { loadReadyMades } from '../game/readyMade'
+import { openStorage, type Storage } from '../game/storage'
+import { createPracticeClient } from '../practice/client'
+import { createBestDrifts, createBestDrives } from './bestDrives'
+import { Brain } from './Brain'
+import { Drivers as DriversScreen } from './Drivers'
+import { raceChoice } from './driversModel'
+import { Garage } from './Garage'
+import { Hud } from './Hud'
+import { answerTo, pageOf, PLAY } from './navigation'
+import { NoGraphics } from './NoGraphics'
+import { PauseMenu } from './PauseMenu'
+import { Practice } from './Practice'
+import { Results } from './Results'
+import { Routes } from './Routes'
+import { SensorScreen } from './SensorScreen'
+import { SoundSetting } from './SoundSwitch'
+import type { Page } from './TopBar'
 
-import { TRACK_PRESETS } from '../scenarios/tracks'
+const newSeed = () => 1000 + Math.floor(Math.random() * 9000)
+const pageNow = () => pageOf(location.hash)
+
+type Parts = { game: Game; coach: Coach; storage: Storage; firstVisit: boolean }
 
 export function App() {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const containerRef = useRef<HTMLDivElement | null>(null)
-  const [sim, setSim] = useState<Simulation | null>(null)
-  const [speed, setSpeed] = useState(0)
-  const [reward, setReward] = useState(0)
-  const [collisions, setCollisions] = useState(0)
-  const [lap, setLap] = useState(0)
-  const [scenario, setScenario] = useState('timeTrial')
-  const [trackPreset, setTrackPreset] = useState(TRACK_PRESETS[0].name)
-  const [speedHistory, setSpeedHistory] = useState<number[]>([])
-  const [collisionsHistory, setCollisionsHistory] = useState<number[]>([])
-  const [rewardHistory, setRewardHistory] = useState<number[]>([])
-  const [snack, setSnack] = useState<{ open: boolean; msg: string }>({ open: false, msg: '' })
-  const metricsRef = useRef<{ speed: number; lap: number; collisions: number; reward: number }>({ speed: 0, lap: 0, collisions: 0, reward: 0 })
+  const canvas = useRef<HTMLCanvasElement>(null)
+  /** Null until the saved AI has been read. */
+  const [parts, setParts] = useState<Parts | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [, refresh] = useReducer((n: number) => n + 1, 0)
+  const finished = useRef<{ drive: Drive; best: number[] | null; bestDrift: number | null } | null>(null)
+  /** What the menus show. The game gets it when the player starts. */
+  const [choice, setChoice] = useState(FIRST_CHOICE)
+  const [page, setPage] = useState(pageNow)
+  const [building, setBuilding] = useState(false)
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    const container = containerRef.current
-    if (!canvas || !container) return
-    const resizeCanvas = () => {
-      const r = container.getBoundingClientRect()
-      const w = Math.floor(r.width)
-      const h = Math.floor(r.height)
-      if (w > 0 && h > 0) { canvas.width = w; canvas.height = h }
-    }
-    resizeCanvas()
-    const s = new Simulation(canvas)
-    s.setScenario(new TimeTrialScenario())
-    s.setOnMetricsUpdate((m) => { metricsRef.current = m })
-    s.start()
-    setSim(s)
-    const ro = new ResizeObserver(() => { resizeCanvas(); s.regenerateTrack({}) })
-    ro.observe(container)
-    const onNotify = (e: any) => setSnack({ open: true, msg: e.detail?.message || '' })
-    window.addEventListener('notify', onNotify)
-    return () => { s.pause(); window.removeEventListener('notify', onNotify); ro.disconnect() }
-  }, [])
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      const { speed: spd, lap: lp, collisions: col, reward: rew } = metricsRef.current
-      setSpeed(spd)
-      setLap(lp)
-      setCollisions(col)
-      // Only update reward from simulation if NOT training (simple heuristic)
-      // Or just let simulation override it for the overlay, while training updates the history?
-      // Let's show simulation reward in overlay for now.
-      setReward(rew)
-
-      setSpeedHistory(prev => [...prev.slice(-199), spd])
-      setCollisionsHistory(prev => [...prev.slice(-199), col])
-    }, 200)
-    return () => clearInterval(id)
-  }, [])
-
-  const applyScenario = () => {
-    if (!sim) return
-    if (scenario === 'timeTrial') sim.setScenario(new TimeTrialScenario())
-    if (scenario === 'obstacles') sim.setScenario(new ObstaclesScenario())
-    if (scenario === 'multiCar') sim.setScenario(new MultiCarScenario())
-  }
-
-  const applyTrackPreset = (name: string) => {
-    if (!sim) return
-    const preset = TRACK_PRESETS.find(p => p.name === name)
-    if (preset) {
-      const canvas = canvasRef.current
-      if (canvas) {
-        const t = preset.generate(canvas.width, canvas.height)
-        const w = sim.getWorld()
-        w.track = t
-        // Reset vehicles to new track start
-        for (const v of w.vehicles) {
-          v.x = t.startX
-          v.y = t.startY
-          v.vx = 0; v.vy = 0
-          const h = Math.atan2(t.centerline[1].y - t.centerline[0].y, t.centerline[1].x - t.centerline[0].x)
-          v.heading = h
-          v.lap = 0; v.progressIdx = 0; v.collisions = 0
-        }
-        setTrackPreset(name)
-        emitNotify(`Track changed to ${name}`)
+    const onHash = () => {
+      const answer = answerTo(location.hash, parts?.game.phase() ?? 'start')
+      if (answer === 'stay') return
+      if (answer === 'pause') {
+        parts!.game.pause()
+        return history.forward()
       }
+      if (location.hash === PLAY) history.replaceState(null, '', '#routes')
+      setPage(pageNow())
+      if (answer === 'leave') parts!.game.leave()
     }
-  }
+    onHash()
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [parts])
 
-  const exportCurrentTrack = () => { if (sim) exportTrack(sim.getWorld().track) }
-  const importTrackFile = async (file: File) => {
-    const t = await importTrack(file)
-    if (!sim) return
-    const w = sim.getWorld()
-    w.track = t
-  }
+  const phase = parts?.game.phase(), upright = useMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 600px)')
+  useEffect(() => { if (upright && phase === 'driving') parts?.game.pause() }, [parts, phase, upright])
+  useEffect(() => { parts?.game.setVisible(page === 'garage' || page === 'sensors') }, [parts, page])
+  useEffect(() => {
+    if (phase === 'start') parts?.game.showSensors(page === 'sensors' ? choice.sensors : null)
+  }, [parts, page, phase, choice.sensors])
+
+  useEffect(() => {
+    let game: Game | null = null, closed = false
+    const client = createPracticeClient()
+    void connect()
+    return () => {
+      closed = true
+      client.stop()
+      game?.dispose()
+    }
+
+    async function connect() {
+      const storage = await openStorage(), loaded = await storage.load()
+      if (closed) return
+      const first = loaded.choice ?? FIRST_CHOICE
+      try {
+        game = createGame(canvas.current!, first)
+      } catch (error) {
+        console.error(error)
+        return setFailed(true)
+      }
+      const g = game, coach = createCoach({ loaded, storage, client })
+      const bestDrives = createBestDrives(loaded.best, best => { void storage.saveBest(best) })
+      const bestDrifts = createBestDrifts(loaded.drift, best => { void storage.saveDrift(best) })
+      g.setHelp(loaded.help)
+      g.setSound(loaded.sound)
+      g.setCockpit(loaded.cockpit)
+      let { sound, cockpit } = loaded
+
+      let last: Drivers | null = null
+      coach.subscribe(() => {
+        const drivers = coach.drivers(g.choice())
+        if (drivers.mine !== last?.mine || drivers.readyMade !== last.readyMade) g.setDrivers(drivers)
+        last = drivers
+        refresh()
+      })
+      client.onMessage(m => { if (m.kind === 'cars') g.showPractice(m) })
+      g.subscribe(() => {
+        const drive = g.drive(), phase = g.phase()
+        if (phase === 'finished' && finished.current?.drive !== drive) {
+          const own = g.drivenBy() === 'you', ghost = g.ghost(), key = bestKey(g.choice())
+          finished.current = {
+            drive, best: own ? bestDrives.add(key, drive.sections) : null, bestDrift: own ? bestDrifts.add(key, g.drift().total) : null
+          }
+          if (g.rival() === 'mine' && ghost?.status === 'finished' && totalTime(ghost) < totalTime(drive)) coach.lostRace()
+        }
+        if (phase !== 'practice' && phase !== 'graphicsLost') coach.stop()
+        if (g.sound() !== sound) void storage.saveSound(sound = g.sound())
+        if (g.cockpit() !== cockpit) void storage.saveCockpit(cockpit = g.cockpit())
+        refresh()
+      })
+      setChoice(first)
+      setParts({ game: g, coach, storage, firstVisit: loaded.choice === null })
+      void loadReadyMades().then(coach.setReadyMades)
+    }
+  }, [])
 
   return (
-    <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default', overflow: 'hidden' }}>
-      <AppBar position="static" color="transparent" elevation={0}>
-        <Toolbar sx={{ gap: 2 }}>
-          <Typography variant="h6" sx={{ flexGrow: 1, background: 'linear-gradient(45deg, #38bdf8 30%, #818cf8 90%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-            2D Self-Driving Car Simulation
-          </Typography>
-          <Button variant="outlined" color="primary" onClick={() => sim?.start()}>Start</Button>
-          <Button variant="outlined" color="warning" onClick={() => sim?.pause()}>Pause</Button>
-          <Button variant="outlined" color="error" onClick={() => sim?.reset()}>Reset</Button>
-        </Toolbar>
-      </AppBar>
-
-      <Grid container sx={{ flex: 1, overflow: 'hidden' }}>
-        <Grid item xs={12} md={8} lg={9} sx={{ position: 'relative', bgcolor: '#020617', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRight: '1px solid rgba(148, 163, 184, 0.1)' }} ref={containerRef}>
-          <canvas ref={canvasRef} id="simCanvas" tabIndex={0} style={{ outline: 'none', width: '100%', height: '100%' }} />
-
-          {/* Overlay Stats */}
-          <Box sx={{ position: 'absolute', top: 16, left: 16, display: 'flex', gap: 2, pointerEvents: 'none' }}>
-            <Paper sx={{ p: 1.5, minWidth: 100, bgcolor: 'rgba(15, 23, 42, 0.8)', backdropFilter: 'blur(8px)' }}>
-              <Typography variant="subtitle2" color="text.secondary">Speed</Typography>
-              <Typography variant="h6" color="primary">{speed.toFixed(1)} <Typography component="span" variant="caption" color="text.secondary">km/h</Typography></Typography>
-            </Paper>
-            <Paper sx={{ p: 1.5, minWidth: 100, bgcolor: 'rgba(15, 23, 42, 0.8)', backdropFilter: 'blur(8px)' }}>
-              <Typography variant="subtitle2" color="text.secondary">Lap</Typography>
-              <Typography variant="h6" color="secondary">{lap}</Typography>
-            </Paper>
-            <Paper sx={{ p: 1.5, minWidth: 100, bgcolor: 'rgba(15, 23, 42, 0.8)', backdropFilter: 'blur(8px)' }}>
-              <Typography variant="subtitle2" color="text.secondary">Reward</Typography>
-              <Typography variant="h6" color="success.main">{reward.toFixed(1)}</Typography>
-            </Paper>
-          </Box>
-        </Grid>
-
-        <Grid item xs={12} md={4} lg={3} sx={{ height: '100%', overflowY: 'auto', bgcolor: 'background.paper', borderLeft: '1px solid rgba(148, 163, 184, 0.1)' }}>
-          <Box sx={{ p: 0 }}>
-            <Accordion defaultExpanded disableGutters elevation={0} sx={{ '&:before': { display: 'none' }, borderBottom: '1px solid rgba(0,0,0,0.1)' }}>
-              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'primary.main' }}>SIMULATION</Typography>
-              </AccordionSummary>
-              <AccordionDetails sx={{ p: 2, pt: 0 }}>
-                <Stack spacing={2}>
-                  <FormControl size="small" fullWidth>
-                    <InputLabel id="scenario-label">Scenario</InputLabel>
-                    <Select labelId="scenario-label" value={scenario} label="Scenario" onChange={(e) => setScenario(e.target.value)}>
-                      <MenuItem value={'timeTrial'}>Time Trial</MenuItem>
-                      <MenuItem value={'obstacles'}>Obstacle Course</MenuItem>
-                      <MenuItem value={'multiCar'}>Multi-car Race</MenuItem>
-                    </Select>
-                  </FormControl>
-                  <Button variant="contained" size="small" fullWidth onClick={() => { applyScenario(); emitNotify('Scenario applied') }}>
-                    Apply Scenario
-                  </Button>
-
-                  <FormControl size="small" fullWidth sx={{ mt: 1 }}>
-                    <InputLabel id="track-label">Track</InputLabel>
-                    <Select labelId="track-label" value={trackPreset} label="Track" onChange={(e) => applyTrackPreset(e.target.value)}>
-                      {TRACK_PRESETS.map(p => <MenuItem key={p.name} value={p.name}>{p.name}</MenuItem>)}
-                    </Select>
-                  </FormControl>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                    <Button variant="outlined" size="small" onClick={() => { exportCurrentTrack(); emitNotify('Track exported') }}>Export</Button>
-                    <Button variant="outlined" size="small" component="label">
-                      Import
-                      <input hidden type="file" accept="application/json" onChange={e => { const f = e.target.files?.[0]; if (f) { importTrackFile(f); emitNotify('Track imported') } }} />
-                    </Button>
-                  </Box>
-                  <PresetsPanelReact />
-                </Stack>
-              </AccordionDetails>
-            </Accordion>
-
-            <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' }, borderBottom: '1px solid rgba(0,0,0,0.1)' }}>
-              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'secondary.main' }}>VEHICLE</Typography>
-              </AccordionSummary>
-              <AccordionDetails sx={{ p: 2, pt: 0 }}>
-                <Stack spacing={2}>
-                  <ControlsPanelReact sim={sim} />
-                  <SensorsPanelReact sim={sim} />
-                  <ScenarioParamsReact sim={sim} />
-                </Stack>
-              </AccordionDetails>
-            </Accordion>
-
-            <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' }, borderBottom: '1px solid rgba(0,0,0,0.1)' }}>
-              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'success.main' }}>AI TRAINING</Typography>
-              </AccordionSummary>
-              <AccordionDetails sx={{ p: 2, pt: 0 }}>
-                <Stack spacing={2}>
-                  <NNEditorReact />
-                  <TrainingControlsReact sim={sim} onRewardUpdate={(r) => { setReward(r); setRewardHistory(prev => [...prev.slice(-199), r]) }} />
-                </Stack>
-              </AccordionDetails>
-            </Accordion>
-
-            <Accordion defaultExpanded disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}>
-              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'info.main' }}>ANALYSIS</Typography>
-              </AccordionSummary>
-              <AccordionDetails sx={{ p: 2, pt: 0 }}>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <Box sx={{ height: 100 }}>
-                    <Typography variant="caption" color="text.secondary" gutterBottom>Speed History</Typography>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={speedHistory.map((r, i) => ({ i, r }))}>
-                        <XAxis dataKey="i" hide />
-                        <YAxis domain={['auto', 'auto']} hide />
-                        <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
-                        <Line type="monotone" dataKey="r" stroke="#38bdf8" strokeWidth={2} dot={false} isAnimationActive={false} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </Box>
-                  <Box sx={{ height: 100 }}>
-                    <Typography variant="caption" color="text.secondary" gutterBottom>Reward History</Typography>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={rewardHistory.map((r, i) => ({ i, r }))}>
-                        <XAxis dataKey="i" hide />
-                        <YAxis domain={['auto', 'auto']} hide />
-                        <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: 8 }} itemStyle={{ color: '#f1f5f9' }} />
-                        <Line type="monotone" dataKey="r" stroke="#818cf8" strokeWidth={2} dot={false} isAnimationActive={false} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </Box>
-                </Box>
-              </AccordionDetails>
-            </Accordion>
-          </Box>
-        </Grid>
-      </Grid>
-
-      <StatusBarReact />
-      <Snackbar open={snack.open} autoHideDuration={2000} onClose={() => setSnack({ open: false, msg: '' })}>
-        <Alert severity="success" variant="filled" sx={{ width: '100%', borderRadius: 2 }}>{snack.msg}</Alert>
-      </Snackbar>
-    </Box>
+    <>
+      <canvas ref={canvas} className="world" aria-hidden="true" />
+      {failed ? <NoGraphics lost={false} /> : parts && (
+        <SoundSetting.Provider value={{ on: parts.game.sound(), onChange: parts.game.setSound }}>
+          {building ? <Building /> : screen(parts)}
+        </SoundSetting.Provider>
+      )}
+    </>
   )
+
+  function screen({ game, coach, storage, firstVisit }: Parts) {
+    const help = {
+      help: game.drive().help,
+      onHelp(on: boolean) {
+        game.setHelp(on)
+        void storage.saveHelp(on)
+      }
+    }
+    const pick = (next: Choice) => {
+      setChoice(next)
+      coach.select(next.route.type)
+      void storage.saveChoice(next)
+    }
+    const pickCar = (car: CarId) => {
+      pick({ ...choice, car })
+      game.show({ ...game.choice(), car })
+    }
+    const pickRoute = (part: Partial<RouteSpec>) => pick(withRoute(choice, part))
+    /** Building a road stops the page for a moment, so the message has to be on the screen before that. */
+    const begin = (run: (c: Choice) => void, c = choice) => {
+      setBuilding(true)
+      setTimeout(() => {
+        pick(c)
+        game.setDrivers(coach.drivers(c))
+        run(c)
+        // Leaving the drive leads to the routes, wherever it was started.
+        if (page !== 'routes') history.replaceState(null, '', '#routes')
+        location.hash = PLAY
+        setBuilding(false)
+      }, 50)
+    }
+    const drive = () => begin(c => game.start(c)), watch = () => begin(game.watch)
+    const practise = () => begin(c => {
+      game.practise(c)
+      coach.practise(c)
+    })
+    const leaveTo = (next: Page) => {
+      setPage(next)
+      game.leave()
+      // The routes come right before the drive in the browser's history.
+      if (next === 'routes') history.back()
+      else history.replaceState(null, '', '#garage')
+    }
+    const changeRoute = () => leaveTo('routes')
+
+    switch (phase!) {
+      case 'start':
+        if (page === 'sensors') {
+          return (
+            <SensorScreen
+              sensors={choice.sensors} onChange={sensors => pick({ ...choice, sensors })} problem={coach.problem()}
+              onPractise={coach.canPractise() ? practise : null}
+            />
+          )
+        }
+        if (page === 'brain') {
+          // The AI for the chosen road, or the one that has learned something.
+          const student = coach.student().bestExam ? coach.student() : coach.latest() ?? coach.student()
+          return <Brain key={student.route} student={student} choice={choice} />
+        }
+        if (page === 'drivers') {
+          return (
+            <DriversScreen
+              coach={coach} type={choice.route.type} onPractise={practise}
+              onRace={type => begin(c => game.start(c, 'readyMade'), raceChoice(choice, type))}
+            />
+          )
+        }
+        return page === 'garage'
+          ? (
+            <Garage
+              car={choice.car} onCar={pickCar} coach={coach} {...help} firstVisit={firstVisit} used={game.lastUsed()}
+              night={game.choice().route.weather === 'night'}
+            />
+          )
+          : (
+            <Routes
+              choice={choice} coach={coach} onChange={pickRoute} onNewLayout={() => pickRoute({ seed: newSeed() })}
+              onDrive={drive} onWatch={watch} onPractise={practise}
+            />
+          )
+      case 'driving':
+        return <Hud game={game} />
+      case 'paused':
+        return (
+          <PauseMenu
+            {...help} upright={upright} onResume={game.resume}
+            onPutBack={game.lastUsed() !== 'keys' && game.drive().status === 'driving' ? game.putBack : null} onRestart={game.restart} onChangeRoute={changeRoute} onLeave={() => leaveTo('garage')}
+          />
+        )
+      case 'finished':
+        return finished.current && (
+          <Results
+            game={game} best={finished.current.best} bestDrift={finished.current.bestDrift} problem={coach.problem()}
+            onTeach={() => {
+              const taught = game.taught()
+              if (!taught || typeof taught === 'string') return
+              begin(c => {
+                game.practise(c)
+                coach.teach(taught.recording, c)
+              })
+            }}
+            onDrive={drive} onAgain={game.restart} onChangeRoute={changeRoute}
+            onNewRoad={() => begin(c => game.start(c), { ...choice, route: { ...choice.route, seed: newSeed() } })}
+          />
+        )
+      case 'practice':
+        return (
+          <Practice
+            game={game} coach={coach} onWatch={watch} onDrive={drive} onRetry={() => coach.practise(choice)} onChangeRoute={changeRoute}
+          />
+        )
+      case 'graphicsLost':
+        return <NoGraphics lost />
+    }
+  }
+}
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia(query), update = () => setMatches(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
+
+function Building() {
+  return <main className="veil solid" role="status"><h1>Building the road</h1></main>
 }
